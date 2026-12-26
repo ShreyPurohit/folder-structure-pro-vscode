@@ -1,3 +1,4 @@
+/** Shown at the end of a guided run only, so scripts and logs stay clean. */
 export function formatSuccessFooter(): string {
     return [
         '',

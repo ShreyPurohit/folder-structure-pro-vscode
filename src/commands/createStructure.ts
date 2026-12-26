@@ -1,17 +1,15 @@
 import * as vscode from 'vscode';
 import {
-    fileLeafToFileNames,
+    countEntries,
+    findUnsafeNames,
     FolderFileSystemError,
-    isDirectoryNode,
-    isFileLeaf,
     StructureCreationExecutionError,
     StructureCreationValidationError,
     type CreationConflictResolution,
     type StructureCreationResult,
     type StructureInputResult,
 } from '@folder-structure-pro/core';
-import type { FolderStructure } from '../types';
-import { CLI_COMMAND, CLI_PACKAGE_URL, DEFAULT_OUTPUT_FORMAT, ERROR_MESSAGES } from '../constants';
+import { CLI_COMMAND, CLI_PACKAGE_URL, DEFAULT_OUTPUT_FORMAT } from '../constants';
 import { StructureService } from '../services/structure';
 import { OutputFormat } from '../types';
 import { createStructureInputPanel, type DestinationLabel } from '../ui/webview';
@@ -26,6 +24,9 @@ interface PanelMessage {
 
 /** How many conflicting paths are named in the replace dialog. */
 const LISTED_CONFLICTS = 5;
+
+/** How many names that cannot be used are listed in the panel. */
+const LISTED_NAMES = 3;
 
 function countLabel(count: number, singular: string, plural: string): string {
     return `${count} ${count === 1 ? singular : plural}`;
@@ -42,22 +43,30 @@ function describeProblem(problem: InvalidStructure): string {
     ].join('\n');
 }
 
-/** How many folders and files a structure describes, for the webview summary. */
-function countEntries(structure: FolderStructure): { folders: number; files: number } {
-    let folders = 0;
-    let files = 0;
-    const visit = (node: FolderStructure): void => {
-        for (const [name, value] of Object.entries(node)) {
-            if (isDirectoryNode(value)) {
-                folders++;
-                visit(value);
-            } else if (isFileLeaf(value)) {
-                files += fileLeafToFileNames(name, value).length;
-            }
-        }
+/** What the panel shows for the text in it: a preview, or what to fix. */
+function validationResult(result: StructureInputResult): Record<string, unknown> {
+    const names = result.ok ? findUnsafeNames(result.structure) : [];
+    if (result.ok && names.length === 0) {
+        return {
+            command: 'validationResult',
+            valid: true,
+            invalidLines: [],
+            problems: [],
+            counts: countEntries(result.structure),
+            preview: StructureService.formatAsTree(result.structure),
+        };
+    }
+    const invalidLines = result.ok ? [] : result.invalidLines;
+    const more = names.length > LISTED_NAMES ? ` And ${names.length - LISTED_NAMES} more.` : '';
+    const message = result.ok ? `${names.slice(0, LISTED_NAMES).join(' ')}${more}` : result.message;
+    return {
+        command: 'validationResult',
+        valid: false,
+        invalidLines: invalidLines.map(({ line }) => line),
+        problems: invalidLines,
+        preview: '',
+        errorMessage: invalidLines.length > 0 ? undefined : message,
     };
-    visit(structure);
-    return { folders, files };
 }
 
 function labelFor(uri: vscode.Uri): DestinationLabel {
@@ -76,6 +85,19 @@ async function pickDestination(
         openLabel: 'Select target folder',
     });
     return pick?.[0];
+}
+
+/**
+ * Where to create: the clicked folder, or the folder that contains a clicked file. Asks when
+ * nothing was clicked: the Command Palette passes nothing, and the Explorer passes an empty
+ * object for its blank area when several folders are open. Undefined means cancel.
+ */
+async function chooseDestination(clicked: unknown): Promise<vscode.Uri | undefined> {
+    if (!(clicked instanceof vscode.Uri)) {
+        return pickDestination(vscode.workspace.workspaceFolders?.[0]?.uri);
+    }
+    const { type } = await vscode.workspace.fs.stat(clicked);
+    return (type & vscode.FileType.Directory) !== 0 ? clicked : vscode.Uri.joinPath(clicked, '..');
 }
 
 function describeResult(result: StructureCreationResult): string {
@@ -110,12 +132,16 @@ function describeError(error: unknown): string {
 /** Asks what to do with files that already exist. Undefined means cancel. */
 async function askConflictResolution(
     conflicts: readonly { relativePath: string }[],
+    hasTrash: boolean,
 ): Promise<CreationConflictResolution | undefined> {
     const listed = conflicts.slice(0, LISTED_CONFLICTS).map((entry) => entry.relativePath);
     const more =
         conflicts.length > listed.length ? ` and ${conflicts.length - listed.length} more` : '';
+    const replace = hasTrash
+        ? 'Replace empties them and moves their old versions to the Trash.'
+        : 'Replace empties them for good, because this location has no Trash.';
     const choice = await vscode.window.showWarningMessage(
-        `${countLabel(conflicts.length, 'file already exists', 'files already exist')}: ${listed.join(', ')}${more}. Replace empties them and moves their old versions to the Trash. Skip keeps them as they are.`,
+        `${countLabel(conflicts.length, 'file already exists', 'files already exist')}: ${listed.join(', ')}${more}. ${replace} Skip keeps them as they are.`,
         { modal: true },
         'Replace',
         'Skip',
@@ -123,19 +149,24 @@ async function askConflictResolution(
     return choice === 'Replace' ? 'replace' : choice === 'Skip' ? 'skip' : undefined;
 }
 
-export async function createStructure(): Promise<void> {
+export async function createStructure(clicked?: vscode.Uri): Promise<void> {
     try {
-        const firstPick = await pickDestination(vscode.workspace.workspaceFolders?.[0]?.uri);
-        if (!firstPick) {
-            throw new Error(ERROR_MESSAGES.TARGET_REQUIRED);
+        const chosen = await chooseDestination(clicked);
+        if (!chosen) {
+            return;
         }
-        let destination: vscode.Uri = firstPick;
+        let destination: vscode.Uri = chosen;
 
         const initialFormat = vscode.workspace
             .getConfiguration('folderStructure')
             .get<OutputFormat>('outputFormat', DEFAULT_OUTPUT_FORMAT);
 
         const panel = createStructureInputPanel(initialFormat, labelFor(destination));
+        let creating = false;
+        let closed = false;
+        panel.onDidDispose(() => {
+            closed = true;
+        });
 
         panel.webview.onDidReceiveMessage(async (received: unknown) => {
             const message = (received ?? {}) as PanelMessage;
@@ -143,26 +174,7 @@ export async function createStructure(): Promise<void> {
 
             if (message.command === 'validate') {
                 const result = StructureService.readStructure(message.text ?? '', format);
-                panel.webview.postMessage(
-                    result.ok
-                        ? {
-                              command: 'validationResult',
-                              valid: true,
-                              invalidLines: [],
-                              problems: [],
-                              counts: countEntries(result.structure),
-                              preview: StructureService.formatAsTree(result.structure),
-                          }
-                        : {
-                              command: 'validationResult',
-                              valid: false,
-                              invalidLines: result.invalidLines.map(({ line }) => line),
-                              problems: result.invalidLines,
-                              preview: '',
-                              errorMessage:
-                                  result.invalidLines.length > 0 ? undefined : result.message,
-                          },
-                );
+                panel.webview.postMessage(validationResult(result));
                 return;
             }
 
@@ -190,6 +202,10 @@ export async function createStructure(): Promise<void> {
             }
 
             if (message.command === 'submit') {
+                if (creating) {
+                    return;
+                }
+                creating = true;
                 try {
                     const result = StructureService.readStructure(message.text ?? '', format);
                     if (!result.ok) {
@@ -201,8 +217,10 @@ export async function createStructure(): Promise<void> {
 
                     const plan = await StructureService.planCreation(destination, result.structure);
                     let conflictResolution: CreationConflictResolution = 'skip';
+                    let hasTrash = true;
                     if (plan.conflicts.length > 0) {
-                        const choice = await askConflictResolution(plan.conflicts);
+                        hasTrash = await StructureService.hasTrash(destination);
+                        const choice = await askConflictResolution(plan.conflicts, hasTrash);
                         if (!choice) {
                             return;
                         }
@@ -218,22 +236,32 @@ export async function createStructure(): Promise<void> {
                         (_progress, token) =>
                             // Core only reads `aborted`, so the token is enough; no
                             // AbortController needed (older VS Code versions lack it).
-                            StructureService.executeCreation(plan, conflictResolution, {
-                                get aborted() {
-                                    return token.isCancellationRequested;
+                            StructureService.executeCreation(
+                                plan,
+                                conflictResolution,
+                                {
+                                    get aborted() {
+                                        return token.isCancellationRequested;
+                                    },
                                 },
-                            }),
+                                hasTrash,
+                            ),
                     );
 
                     vscode.window.showInformationMessage(describeResult(created));
                     if (created.leftoverBackups.length > 0) {
                         vscode.window.showWarningMessage(
-                            `Copies of the replaced files could not be moved to the Trash: ${created.leftoverBackups.join(', ')}`,
+                            `Copies of the replaced files could not be ${hasTrash ? 'moved to the Trash' : 'deleted'}: ${created.leftoverBackups.join(', ')}`,
                         );
                     }
                     panel.dispose();
                 } catch (error) {
                     vscode.window.showErrorMessage(describeError(error));
+                } finally {
+                    creating = false;
+                    if (!closed) {
+                        panel.webview.postMessage({ command: 'submitFinished' });
+                    }
                 }
                 return;
             }

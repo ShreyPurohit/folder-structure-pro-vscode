@@ -70,11 +70,47 @@ class MemoryFileSystem implements FolderStructureFileSystem {
 
     async writeText(): Promise<void> {}
 
+    /** Adds files and the directories that contain them. A path ending in "/" is a directory. */
+    addTree(files: Record<string, string>): void {
+        for (const [path, content] of Object.entries(files)) {
+            const segments = path.split('/').slice(1);
+            const isFile = segments[segments.length - 1] !== '';
+            let parent = '';
+            segments.forEach((name, index) => {
+                if (!name) {
+                    return;
+                }
+                const current = `${parent}/${name}`;
+                const metadata = isFile && index === segments.length - 1 ? file : directory;
+                const siblings = this.directories.get(parent || '/') ?? [];
+                if (!siblings.some((sibling) => sibling.name === name)) {
+                    siblings.push(entry(name, metadata));
+                }
+                this.directories.set(parent || '/', siblings);
+                if (metadata === file) {
+                    this.files.set(current, content);
+                } else if (!this.directories.has(current)) {
+                    this.directories.set(current, []);
+                }
+                parent = current;
+            });
+        }
+    }
+
+    parent(path: FolderPath): FolderPath | undefined {
+        return path === '/'
+            ? undefined
+            : ((path.slice(0, path.lastIndexOf('/')) || '/') as FolderPath);
+    }
+
     joinChild(parent: FolderPath, name: string): FolderPath {
         return `${parent.replace(/\/+$/, '')}/${name}` as FolderPath;
     }
 
     relative(base: FolderPath, path: FolderPath): string {
+        if (base === path) {
+            return '';
+        }
         const prefix = `${base.replace(/\/+$/, '')}/`;
         if (!path.startsWith(prefix)) {
             throw new FolderFileSystemError('INVALID_PATH', 'Path is outside the root.');
@@ -263,7 +299,7 @@ describe('traverseFolderStructure', () => {
         ).resolves.toEqual({ project: { keep: {} } });
     });
 
-    it('loads only root .gitignore rules and matches directory-specific patterns', async () => {
+    it('loads the .gitignore of the scanned folder and matches directory-specific patterns', async () => {
         fileSystem.directories.set(rootPath, [
             entry('build', directory),
             entry('src', directory),
@@ -296,7 +332,7 @@ describe('traverseFolderStructure', () => {
         );
     });
 
-    it('preserves configured patterns before root .gitignore patterns', async () => {
+    it('applies configured patterns together with .gitignore patterns', async () => {
         fileSystem.directories.set(rootPath, [
             entry('configured.txt', file),
             entry('gitignored.txt', file),
@@ -310,6 +346,139 @@ describe('traverseFolderStructure', () => {
                 ignorePatterns: ['configured.txt'],
             }),
         ).resolves.toEqual({ project: { kept: 'txt' } });
+    });
+
+    it('never lets .gitignore bring back what the caller excluded', async () => {
+        fileSystem.addTree({
+            '/workspace/project/.gitignore': '*\n!*/\n!*.js\n',
+            '/workspace/project/node_modules/pkg/a.js': '',
+            '/workspace/project/dist/x.js': '',
+            '/workspace/project/src/main.js': '',
+            '/workspace/project/src/notes.txt': '',
+        });
+
+        await expect(
+            traverseFolderStructure(fileSystem, rootPath, {
+                ...defaultOptions,
+                ignorePatterns: ['node_modules', 'dist'],
+            }),
+        ).resolves.toEqual({ project: { src: { main: 'js' } } });
+    });
+
+    describe('.gitignore files above the scanned folder', () => {
+        const web = '/repo/packages/web' as FolderPath;
+        const scan = (files: Record<string, string>, options = {}) => {
+            fileSystem.addTree(files);
+            return traverseFolderStructure(fileSystem, web, { ...defaultOptions, ...options });
+        };
+
+        it('applies them up to the repository root, and no further', async () => {
+            await expect(
+                scan({
+                    '/.gitignore': 'index.ts\n',
+                    '/repo/.git/HEAD': '',
+                    '/repo/.gitignore': 'dist/\r\n/packages/web/secret.txt\r\n/index.ts\r\n',
+                    '/repo/packages/.gitignore': '*.log\n/dist-only-here\n',
+                    '/repo/packages/web/index.ts': '',
+                    '/repo/packages/web/secret.txt': '',
+                    '/repo/packages/web/debug.log': '',
+                    '/repo/packages/web/dist-only-here': '',
+                    '/repo/packages/web/dist/bundle.js': '',
+                    '/repo/packages/web/src/dist/bundle.js': '',
+                    '/repo/packages/web/src/deep.log': '',
+                }),
+            ).resolves.toEqual({
+                web: { index: 'ts', 'dist-only-here': 'file', src: {} },
+            });
+        });
+
+        it('lets a deeper file override a higher one, as Git does', async () => {
+            await expect(
+                scan({
+                    '/repo/.git/HEAD': '',
+                    '/repo/.gitignore': 'build/\n*.log\n',
+                    '/repo/packages/web/.gitignore': '!build/\n!keep.log\n',
+                    '/repo/packages/web/build/a.js': '',
+                    '/repo/packages/web/keep.log': '',
+                    '/repo/packages/web/drop.log': '',
+                }),
+            ).resolves.toEqual({ web: { build: { a: 'js' }, keep: 'log' } });
+        });
+
+        it('treats a .git file, as in a submodule or worktree, as a repository root', async () => {
+            await expect(
+                scan({
+                    '/repo/.git/HEAD': '',
+                    '/repo/.gitignore': '*.ts\n',
+                    '/repo/packages/web/.git': 'gitdir: elsewhere',
+                    '/repo/packages/web/index.ts': '',
+                }),
+            ).resolves.toEqual({ web: { index: 'ts' } });
+        });
+
+        it('shows an ignored folder that was chosen on purpose, using its own rules', async () => {
+            await expect(
+                scan({
+                    '/repo/.git/HEAD': '',
+                    '/repo/.gitignore': 'packages/\n',
+                    '/repo/packages/web/.gitignore': '*.map\n',
+                    '/repo/packages/web/bundle.js': '',
+                    '/repo/packages/web/source.map': '',
+                }),
+            ).resolves.toEqual({ web: { bundle: 'js' } });
+        });
+
+        it('handles folder names that look like patterns', async () => {
+            const odd = '/repo/[a]!b' as FolderPath;
+            fileSystem.addTree({
+                '/repo/.git/HEAD': '',
+                '/repo/[a]!b/.gitignore': '/top.txt\n*.log\n/\n!\n',
+                '/repo/[a]!b/top.txt': '',
+                '/repo/[a]!b/x/top.txt': '',
+                '/repo/[a]!b/x/y.log': '',
+            });
+            await expect(traverseFolderStructure(fileSystem, odd, defaultOptions)).resolves.toEqual(
+                { '[a]!b': { x: { top: 'txt' } } },
+            );
+        });
+
+        it('without a repository, reads only the scanned folder or up to the workspace', async () => {
+            const files = {
+                '/.gitignore': 'index.ts\n',
+                '/repo/.gitignore': 'dist/\n',
+                '/repo/packages/web/index.ts': '',
+                '/repo/packages/web/dist/bundle.js': '',
+            };
+            await expect(scan(files)).resolves.toEqual({
+                web: { index: 'ts', dist: { bundle: 'js' } },
+            });
+            await expect(scan(files, { workspaceRoot: '/repo' })).resolves.toEqual({
+                web: { index: 'ts' },
+            });
+        });
+
+        it('ignores them all when .gitignore is not respected', async () => {
+            await expect(
+                scan(
+                    {
+                        '/repo/.git/HEAD': '',
+                        '/repo/.gitignore': 'dist/\n',
+                        '/repo/packages/web/dist/bundle.js': '',
+                    },
+                    { respectGitignore: false },
+                ),
+            ).resolves.toEqual({ web: { dist: { bundle: 'js' } } });
+        });
+
+        it('still scans when a folder above cannot be inspected', async () => {
+            fileSystem.errors.set(
+                '/repo/.git',
+                new FolderFileSystemError('PERMISSION_DENIED', 'No access.'),
+            );
+            await expect(scan({ '/repo/packages/web/index.ts': '' })).resolves.toEqual({
+                web: { index: 'ts' },
+            });
+        });
     });
 
     it('applies depth limits at the root and child boundary', async () => {
@@ -367,16 +536,17 @@ describe('traverseFolderStructure', () => {
         );
     });
 
-    it('rejects unknown or symlink traversal roots', async () => {
+    it('follows a linked root, and rejects an unknown one', async () => {
         const unknownRoot = new RootMetadataFileSystem(unknown);
         await expect(
             traverseFolderStructure(unknownRoot, rootPath, defaultOptions),
         ).rejects.toMatchObject({ code: 'NOT_DIRECTORY' });
 
         const symlinkRoot = new RootMetadataFileSystem(symlink);
+        symlinkRoot.directories.set(rootPath, [entry('a.txt', file), entry('inner', symlink)]);
         await expect(
             traverseFolderStructure(symlinkRoot, rootPath, defaultOptions),
-        ).rejects.toMatchObject({ code: 'NOT_DIRECTORY' });
+        ).resolves.toEqual({ project: { a: 'txt', inner: 'file' } });
     });
 
     it('rejects invalid depth values', async () => {

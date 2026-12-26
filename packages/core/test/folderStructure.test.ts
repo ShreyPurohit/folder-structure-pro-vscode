@@ -22,7 +22,10 @@ describe('folderStructure helpers', () => {
         expect(baseNameFor('index.ts')).toBe('index');
         expect(baseNameFor('README')).toBe('README');
         expect(baseNameFor('.env')).toBe('.env');
-        expect(baseNameFor('file.')).toBe('file');
+        // The extension "file" and an empty one mean "no extension", so these stay whole.
+        expect(baseNameFor('file.')).toBe('file.');
+        expect(baseNameFor('foo.file')).toBe('foo.file');
+        expect(fileTypeFor('foo.file')).toBe('file');
         expect(baseNameFor('folder.name/file')).toBe('folder.name/file');
     });
 

@@ -1,7 +1,11 @@
-# Publish a VSIX to extension marketplaces (manual only).
+# Run every check, then publish a VSIX to extension marketplaces (manual only, from main or a
+# release tag).
 #
 # Required repository Actions secrets:
-#   VSCE_PAT - Azure DevOps PAT with Marketplace (Acquire) access.
+#   VSCE_PAT - Azure DevOps PAT for all accessible organizations, with the Marketplace (Manage)
+#              scope. Microsoft retires these tokens on 2027-01-27. After that, publish with
+#              Trusted Publishing instead:
+#              https://code.visualstudio.com/api/working-with-extensions/publishing-extension
 #   OVSX_PAT - Open VSX token from https://open-vsx.org/user-settings/tokens.
 
 name: Publish
@@ -26,20 +30,36 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
+    checks:
+        name: Checks
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        uses: ./.github/workflows/ci.yml
+
     publish:
         name: Publish to marketplaces
+        needs: checks
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
-              uses: actions/checkout@v5
+              uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+            - name: Check that the tag matches the package version
+              if: github.ref_type == 'tag'
+              shell: bash
+              run: |
+                  VERSION=$(node -p "require('./package.json').version")
+                  if [[ "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+                    echo "::error::The tag is ${GITHUB_REF_NAME}, but package.json says ${VERSION}."
+                    exit 1
+                  fi
 
             - name: Setup pnpm
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
               with:
                   version: 12.21.0
 
             - name: Setup Node.js
-              uses: actions/setup-node@v5
+              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
                   node-version: '24'
                   cache: pnpm
@@ -57,7 +77,7 @@ jobs:
               shell: bash
               run: |
                   if [[ -z "${VSCE_PAT}" ]]; then
-                    echo "::error::VSCE_PAT is not set. Add an Azure DevOps PAT with Marketplace (Acquire) access as a repository Actions secret."
+                    echo "::error::VSCE_PAT is not set. Add an Azure DevOps PAT with the Marketplace (Manage) scope as a repository Actions secret."
                     exit 1
                   fi
                   pnpm dlx @vscode/vsce@4.0.0 publish --packagePath copy-folder-structure.vsix --pat "$VSCE_PAT"

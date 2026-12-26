@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -45,6 +46,35 @@ describe('CLI bundle', () => {
         expect(result.stderr).not.toContain('Error:');
     });
 
+    it('prints the version from the manifest', async () => {
+        const { version } = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+        for (const flag of ['--version', '-v']) {
+            const result = spawnSync(process.execPath, [bundlePath, flag], { encoding: 'utf8' });
+            expect(result).toMatchObject({ status: 0, stdout: `${version}\n`, stderr: '' });
+        }
+    });
+
+    it('ends quietly when the reader of a pipe closes it early', async () => {
+        const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'fsp-pipe-'));
+        try {
+            // Far more output than a pipe can hold.
+            const names = Array.from({ length: 4000 }, (_, i) => `${'x'.repeat(120)}${i}`);
+            await Promise.all(names.map((name) => fs.mkdir(path.join(temporaryDirectory, name))));
+            const child = spawn(process.execPath, [bundlePath, 'export', '--output', '-'], {
+                cwd: temporaryDirectory,
+            });
+            let stderr = '';
+            child.stderr.on('data', (chunk) => (stderr += chunk));
+            child.stdout.once('data', () => child.stdout.destroy());
+            const [status] = await once(child, 'close');
+
+            expect(stderr).not.toContain('Error');
+            expect(status).toBe(0);
+        } finally {
+            await fs.rm(temporaryDirectory, { recursive: true, force: true });
+        }
+    }, 30_000);
+
     it('provides help and runs export/create commands from the built executable', async () => {
         const temporaryDirectory = await fs.mkdtemp(
             path.join(os.tmpdir(), 'folder-structure-cli-executable-'),
@@ -68,7 +98,7 @@ describe('CLI bundle', () => {
 
             expect(exported.status).toBe(0);
             expect(exported.stdout).toContain('source.txt');
-            expectFooterOnce(exported.stderr);
+            expect(exported.stderr).not.toContain(SUCCESS_FOOTER);
 
             const structurePath = path.join(temporaryDirectory, 'structure.json');
             const destination = path.join(temporaryDirectory, 'created');
@@ -97,7 +127,7 @@ describe('CLI bundle', () => {
             expect(created.status).toBe(0);
             expect(created.stdout).toBe('');
             expect(created.stderr).toContain('Created 1 directory and 1 file');
-            expectFooterOnce(created.stderr);
+            expect(created.stderr).not.toContain(SUCCESS_FOOTER);
 
             await expect(
                 fs.readFile(path.join(destination, 'app', 'index.ts'), 'utf8'),
@@ -126,6 +156,7 @@ describe('CLI bundle', () => {
                 intro: () => {},
                 chooseOperation: async () => 'copy' as const,
                 chooseTarget: async () => '',
+                confirmDefaultOptions: async () => false,
                 chooseFormat: async () => 'text' as const,
                 chooseFilters: async () => ({
                     includeHidden: false,

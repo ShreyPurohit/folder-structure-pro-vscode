@@ -237,7 +237,7 @@ describe('CLI package tarball', () => {
 
         expect(manifest).toMatchObject({
             name: 'folder-structure-pro',
-            version: '0.2.0',
+            version: '0.3.0',
             description: 'CLI to generate, copy, export, and recreate project folder structures.',
             author: 'Shrey Purohit',
             keywords: [
@@ -380,7 +380,7 @@ describe('CLI package tarball', () => {
 
         expect(installedManifest).toMatchObject({
             name: 'folder-structure-pro',
-            version: '0.2.0',
+            version: '0.3.0',
             bin: { 'folder-structure-pro': 'dist/index.js' },
         });
 
@@ -459,9 +459,7 @@ describe('CLI package tarball', () => {
 
         expectProcessSuccess(stdoutExport, 'installed CLI stdout export');
         expect(stdoutExport.stdout).toBe(`${exportedStructure}\n`);
-        expect(stdoutExport.stderr).toBe(
-            '\n💙 Thanks for using Folder Structure Pro!\n⭐ Star us on GitHub: https://github.com/ShreyPurohit/folder-structure-pro-vscode\n',
-        );
+        expect(stdoutExport.stderr).toBe('');
 
         const destinationDirectory = path.join(consumerDirectory, 'created');
 
@@ -523,6 +521,9 @@ describe('CLI package tarball', () => {
 
         await expect(fs.access(escapedTarget)).rejects.toMatchObject({ code: 'ENOENT' });
         await expect(fs.readFile(sentinelPath, 'utf8')).resolves.toBe('sentinel');
+
+        const version = runInstalledBinary(binaryShimPath, ['--version'], consumerDirectory);
+        expect(version).toMatchObject({ status: 0, stdout: `${manifest.version}\n` });
 
         const missingInput = runInstalledBinary(
             binaryShimPath,

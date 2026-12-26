@@ -80,24 +80,7 @@ export class NodeFileSystemAdapter
     }
 
     async createDirectory(folderPath: FolderPath): Promise<void> {
-        try {
-            const metadata = await this.lstat(folderPath);
-            if (metadata.kind === 'directory' && metadata.symlink === 'not-a-symlink') {
-                return;
-            }
-            throw new FolderFileSystemError(
-                'ALREADY_EXISTS',
-                'A non-directory filesystem entry already exists at the target path.',
-            );
-        } catch (error) {
-            if (!(error instanceof FolderFileSystemError) || error.code !== 'NOT_FOUND') {
-                throw error;
-            }
-        }
-
-        await this.withNormalizedError(() =>
-            fs.mkdir(this.decodePath(folderPath), { recursive: true }),
-        );
+        await this.withNormalizedError(() => fs.mkdir(this.decodePath(folderPath)));
     }
 
     async writeText(folderPath: FolderPath, content: string): Promise<void> {
@@ -351,7 +334,14 @@ export class NodeFileSystemAdapter
     }
 
     basename(folderPath: FolderPath): string {
-        return path.basename(this.decodePath(folderPath));
+        const decoded = this.decodePath(folderPath);
+        // A Windows drive has no last part, so "C:\" is named "C:".
+        return path.basename(decoded) || decoded.replace(/[\\/]+$/, '');
+    }
+
+    parent(folderPath: FolderPath): FolderPath | undefined {
+        const parentPath = path.dirname(this.decodePath(folderPath));
+        return parentPath === folderPath ? undefined : (parentPath as FolderPath);
     }
 
     private decodePath(folderPath: FolderPath): string {

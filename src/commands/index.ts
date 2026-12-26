@@ -15,7 +15,7 @@ export function registerCommands(context: vscode.ExtensionContext): void {
         vscode.commands.registerCommand('extension.copyFolderStructureAsJson', copyStructureAsJson),
         vscode.commands.registerCommand('extension.createProjectFromStructure', createStructure),
         vscode.commands.registerCommand('extension.copyLinePath', copyLinePath),
-        vscode.commands.registerCommand('extension.showWhatsNew', () => showWhatsNew(context)),
+        vscode.commands.registerCommand('extension.showWhatsNew', showWhatsNew),
     );
 }
 

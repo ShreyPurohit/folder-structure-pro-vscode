@@ -12,7 +12,7 @@ Thanks for your interest in contributing to Folder Structure Pro. This guide cov
 
 ### Required package manager
 
-This repository uses **pnpm 12.21.0** as its only supported package manager. CI runs the test suite on Node.js 24 for Windows, Ubuntu, and macOS, and separately validates the CLI package on Ubuntu with Node.js 22.14.0.
+This repository uses **pnpm 12.21.0** as its only supported package manager. CI runs the test suite on Node.js 24 for Windows, Ubuntu, and macOS, and separately the CLI tests on Ubuntu with Node.js 22.14.0.
 
 Enable Corepack and activate the repository-pinned pnpm version:
 
@@ -54,7 +54,17 @@ Use pnpm for all repository dependency and script operations. `npm install` and 
     pnpm test
     ```
 
-    Tests use Vitest and are located under `test/`.
+    Tests use Vitest and are located under `test/`. They replace VS Code with a mock.
+
+    To test the built extension in a real VS Code window (downloaded on the first run):
+
+    ```bash
+    pnpm run test:vscode
+    ```
+
+    Set `FSP_VSCODE_VERSION=1.74.0` to use the oldest supported version instead of the latest.
+
+    It uses the system clipboard while it runs. Copied text is put back afterwards, but a copied image or file is not.
 
 5. **Check coverage**
 
@@ -62,7 +72,7 @@ Use pnpm for all repository dependency and script operations. `npm install` and 
     pnpm run test:coverage
     ```
 
-    This runs the tests with coverage and writes a report to `coverage/`.
+    This runs the tests of the extension, core and CLI with coverage. Each has minimum values and writes a report to its own `coverage/` folder.
 
 6. **Build a VSIX (optional)**
 
@@ -85,6 +95,7 @@ pnpm run format:check
 pnpm run compile
 pnpm run check-types:test
 pnpm test
+pnpm run test:vscode
 pnpm run test:coverage
 pnpm dlx @vscode/vsce@4.0.0 package --out copy-folder-structure.vsix
 ```
@@ -97,7 +108,11 @@ Use pnpm to add, remove, or update dependencies, and commit `package.json` and `
 
 ## Continuous Integration
 
-Pull requests targeting `main` and pushes to `main` run the **CI** workflow. It checks formatting, lint, types, and builds; runs Vitest on Windows, Ubuntu, and macOS using Node.js 24; and has a separate Ubuntu job that validates the private CLI package on Node.js 22.14.0 without publishing it. The workflow also uploads a coverage report and builds a VSIX artifact.
+Pull requests targeting `main` and pushes to `main` run the **CI** workflow. It checks formatting, lint, types, and builds; runs Vitest on Windows, Ubuntu, and macOS using Node.js 24; runs the built extension on Ubuntu in the oldest supported and the latest VS Code; and has a separate Ubuntu job that tests the CLI and its package on Node.js 22.14.0 without publishing it. The workflow also uploads a coverage report and builds a VSIX artifact.
+
+The **Release** and **Publish** workflows run the same checks first. Actions are pinned by commit, with the version in a comment; update both together.
+
+`@types/vscode` stays at the oldest VS Code version in `engines`, so that newer APIs cannot be used by accident. Raise the two together, with the version in `ci.yml`.
 
 ## Pull Request Process
 

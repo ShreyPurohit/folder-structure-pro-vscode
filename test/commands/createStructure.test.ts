@@ -19,8 +19,10 @@ const INVALID_TREE = 'Directory structure:\n└── app/\n            └─�
 function createPanelMock() {
     let messageHandler: MessageHandler | undefined;
     const postMessage = vi.fn();
-    const dispose = vi.fn();
+    const closeListeners: Array<() => void> = [];
+    const dispose = vi.fn(() => closeListeners.forEach((listener) => listener()));
     const panel = {
+        onDidDispose: (listener: () => void) => closeListeners.push(listener),
         webview: {
             html: '',
             postMessage,
@@ -65,12 +67,76 @@ describe('createStructure command', () => {
         vi.restoreAllMocks();
     });
 
-    it('shows an error when target folder selection is cancelled', async () => {
+    it('does nothing when the folder picker is closed', async () => {
         vscode.window.showOpenDialog.mockResolvedValueOnce(undefined);
         await createStructure();
-        expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
-            expect.stringContaining('Target directory is required'),
-        );
+        expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+        expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+    });
+
+    describe('the clicked entry', () => {
+        const open = async (clicked: unknown) => {
+            const fs = installMemoryWorkspaceFs({
+                '/workspace/shop/src': null,
+                '/workspace/shop/README.md': 'read me',
+            });
+            const panel = createPanelMock();
+            await createStructure(clicked as vscode.Uri);
+            return { fs, panel };
+        };
+
+        it('creates in the clicked folder without asking for one', async () => {
+            const { fs, panel } = await open(vscode.Uri.file('/workspace/shop/src'));
+            expect(vscode.window.showOpenDialog).not.toHaveBeenCalled();
+            await panel.send(submit(VALID_TREE));
+            expect(fs.read('/workspace/shop/src/app/index.ts')).toBe('');
+        });
+
+        it('uses the folder that contains a clicked file', async () => {
+            const { fs, panel } = await open(vscode.Uri.file('/workspace/shop/README.md'));
+            expect(vscode.window.showOpenDialog).not.toHaveBeenCalled();
+            await panel.send(submit(VALID_TREE));
+            expect(fs.read('/workspace/shop/app/index.ts')).toBe('');
+        });
+
+        // The Explorer passes an empty object for its blank area when several folders are open.
+        it.each([[undefined], [{}]])('asks for a folder when given %j', async (clicked) => {
+            await open(clicked);
+            expect(vscode.window.showOpenDialog).toHaveBeenCalledWith(
+                expect.objectContaining({ defaultUri: vscode.Uri.file('/workspace') }),
+            );
+        });
+
+        it('says so when the clicked entry no longer exists', async () => {
+            await open(vscode.Uri.file('/workspace/gone'));
+            expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
+                expect.stringContaining('/workspace/gone not found'),
+            );
+            expect(vscode.window.createWebviewPanel).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('one run at a time', () => {
+        const FINISHED = { command: 'submitFinished' };
+
+        it('ignores a second submit while the first is running', async () => {
+            const { fs, panel } = await openPanel();
+            await Promise.all([panel.send(submit(VALID_TREE)), panel.send(submit(VALID_TREE))]);
+
+            expect(fs.read(`${TARGET}/app/index.ts`)).toBe('');
+            expect(vscode.window.showInformationMessage).toHaveBeenCalledTimes(1);
+            expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+            // The panel closed, and a closed panel must not be sent anything.
+            expect(panel.postMessage).not.toHaveBeenCalledWith(FINISHED);
+        });
+
+        it('can be tried again after a run that created nothing', async () => {
+            const { fs, panel } = await openPanel();
+            await panel.send(submit(INVALID_TREE));
+            expect(panel.postMessage).toHaveBeenCalledWith(FINISHED);
+            await panel.send(submit(VALID_TREE));
+            expect(fs.read(`${TARGET}/app/index.ts`)).toBe('');
+        });
     });
 
     describe('validation as you type', () => {
@@ -91,6 +157,21 @@ describe('createStructure command', () => {
             });
         });
 
+        it('shows a first line without a connector as the root folder', async () => {
+            const { panel } = await openPanel();
+            await panel.send({
+                command: 'validate',
+                format: 'Plain Text Format',
+                text: 'my-app/\n└── a.ts',
+            });
+            expect(panel.postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    counts: { folders: 1, files: 1 },
+                    preview: 'Directory structure:\n└── my-app/\n    └── a.ts',
+                }),
+            );
+        });
+
         it('names the lines that cannot be read', async () => {
             const { panel } = await openPanel();
             await panel.send({
@@ -105,6 +186,23 @@ describe('createStructure command', () => {
                 problems: [{ line: 3, text: '            └── too-deep.ts' }],
                 preview: '',
                 errorMessage: undefined,
+            });
+        });
+
+        it('refuses names that Create would refuse, before Create is pressed', async () => {
+            const { panel } = await openPanel();
+            const text = ['a:b.ts', 'CON', 'ok.ts', 'c?.ts', 'd*.ts']
+                .map((name) => `├── ${name}`)
+                .join('\n');
+            await panel.send({ command: 'validate', format: 'Plain Text Format', text });
+            expect(panel.postMessage).toHaveBeenCalledWith({
+                command: 'validationResult',
+                valid: false,
+                invalidLines: [],
+                problems: [],
+                preview: '',
+                errorMessage:
+                    '"a:b" is not a safe, portable filesystem name. "CON" is not a safe, portable filesystem name. "c?" is not a safe, portable filesystem name. And 1 more.',
             });
         });
 
@@ -279,13 +377,38 @@ describe('createStructure command', () => {
             );
         });
 
+        it('says before replacing that there is no Trash, and leaves no copies behind', async () => {
+            const { fs, panel } = await openPanel(EXISTING);
+            const realDelete = mockFsDelete.getMockImplementation()!;
+            mockFsDelete.mockImplementation(async (uri, options) => {
+                // As VS Code does, whether or not the file exists.
+                if (options?.useTrash) {
+                    throw Object.assign(new Error('provider does not support it'), {
+                        code: 'Unknown',
+                    });
+                }
+                return realDelete(uri, options);
+            });
+            vscode.window.showWarningMessage.mockResolvedValueOnce('Replace');
+            await panel.send(submit(VALID_TREE));
+
+            expect(vscode.window.showWarningMessage).toHaveBeenCalledExactlyOnceWith(
+                '1 file already exists: app/index.ts. Replace empties them for good, because this location has no Trash. Skip keeps them as they are.',
+                { modal: true },
+                'Replace',
+                'Skip',
+            );
+            expect(fs.read(`${TARGET}/app/index.ts`)).toBe('');
+            expect(JSON.stringify(fs.snapshot())).not.toContain('folder-structure-pro');
+        });
+
         it('warns when a replaced original could not be moved to the Trash', async () => {
             const { fs, panel } = await openPanel(EXISTING);
             vscode.window.showWarningMessage.mockResolvedValueOnce('Replace');
             const realDelete = mockFsDelete.getMockImplementation()!;
             mockFsDelete.mockImplementation(async (uri, options) => {
-                if (options?.useTrash) {
-                    throw Object.assign(new Error('no trash'), { code: 'Unavailable' });
+                if (options?.useTrash && fs.read(uri.path) !== undefined) {
+                    throw Object.assign(new Error('the trash is full'), { code: 'Unavailable' });
                 }
                 return realDelete(uri, options);
             });

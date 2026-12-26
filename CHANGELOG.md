@@ -1,5 +1,40 @@
 # Change Log
 
+## [0.4.0] - 2026-12-26
+
+### Security
+
+- Fixed a script injection in the **Create Folder Structure** panel, in version 0.3.0 and earlier. A workspace you had trusted could set `folderStructure.outputFormat` to a value that ran as a script when you opened the panel. It could change your clipboard and create empty files in the folder chosen in the panel. It could not send data anywhere, and replacing existing files still asked you first. Please update.
+
+### Changed
+
+- **Create Folder Structure** uses the folder you right-clicked, or the folder that contains the file you right-clicked, instead of asking for one. **Change…** in the panel still picks another folder.
+- A first line such as `my-app/`, without a tree connector, now becomes the root folder. Before, it was skipped and its contents went directly into the destination. The preview shows the result; remove the line to get the old behavior.
+- **Copy Line Path** no longer has a default shortcut, because it replaced **Reopen Closed Editor** (`Ctrl+Shift+T`) and, on Mac, **Color Theme** (`Cmd+K Cmd+T`). To keep using one, assign it to **Copy Line Path** in Keyboard Shortcuts.
+- Command Palette names now say what they do, for example **Copy Folder Structure As: Plain Text** instead of **Explorer: Plain Text**.
+- **Copy Folder Structure As** appears on folders only.
+- The **Create Folder Structure** panel uses the colors and fonts of your VS Code theme, including high contrast, instead of its own. The theme button is gone, and the arrow keys switch between **Plain text** and **JSON**.
+- The extension loads when you first use it, instead of every time VS Code starts. The one-time notification about the command-line tool now appears on first use.
+- **What's New** opens the changelog in your browser.
+- Creating large structures is faster, because each path is checked less often.
+
+### Fixed
+
+- **Create Folder Structure** reads the output of `tree` from Linux, macOS and Windows (`tree /F`, copied from the terminal).
+- Lines that cannot be read are always listed. Before, a line without a tree connector was left out without a message, so files could be missing.
+- Files whose names end in `.file` or a dot are copied with their full name. Names ending in a dot are refused by **Create**, because Windows does not allow them; before, the dot was removed without a message.
+- Comments at the start of a line are accepted in JSON.
+- Copying a subfolder follows the `.gitignore` files above it, up to the root of the repository or workspace folder. Before, only a `.gitignore` directly inside the copied folder was read, so `dist` and similar could appear.
+- A `!` rule in `.gitignore` no longer brings back what `folderStructure.ignorePatterns` excludes, such as `node_modules`.
+- Hidden files can be copied: remove `.*` from `folderStructure.ignorePatterns`. If you already replaced that setting without `.*`, hidden files now appear. `.git` is always left out.
+- Linked folders (symbolic links and Windows junctions) can be copied. Links inside a folder are still not followed.
+- **Copy File Name** and **Copy Line Path** work with remote files (SSH, WSL, containers).
+- Replacing files where there is no Trash, as in remote folders, says so first and no longer leaves hidden copies behind. Choosing **Replace** there deletes the old contents for good.
+- Names that cannot be created on every system, such as `a:b.ts`, are reported in the panel while you type, not only after **Create**.
+- Double-clicking **Create** no longer starts two runs.
+- If a replaced file cannot be restored after a failure, the message says where its original contents are.
+- Closing the folder picker is no longer reported as an error.
+
 ## [0.3.0] - 2026-11-24
 
 ### Added
@@ -9,7 +44,7 @@
 
 ### Changed
 
-- The extension now starts after VS Code finishes starting up (`onStartupFinished`), so the notification can appear. This also lets commands work on VS Code versions before 1.74.
+- The extension now starts after VS Code finishes starting up (`onStartupFinished`), so the notification can appear.
 - Redesigned **Create Folder Structure** panel: it shows the destination folder (with **Change…**), lists each line to fix, counts what will be created, offers **Insert example**, supports Ctrl+Enter, and adapts to narrow editor groups. A strip at the bottom introduces the `npx folder-structure-pro` command-line tool.
 - **Create Folder Structure** now uses the same engine as the `folder-structure-pro` CLI, so both read and create structures the same way.
 - Creation is all or nothing. If a step fails, or you press **Cancel** in the progress notification, everything that run created is removed and replaced files are restored.

@@ -4,7 +4,7 @@
   "description": "Easily copy & create folder structures, file names and jump-ready line paths with a single click.",
   "packageManager": "pnpm@12.21.0",
   "publisher": "iamshreydxv",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "engines": {
     "vscode": "^1.74.0"
   },
@@ -13,9 +13,7 @@
     "Other"
   ],
   "main": "./dist/extension.js",
-  "activationEvents": [
-    "onStartupFinished"
-  ],
+  "activationEvents": [],
   "extensionKind": [
     "ui",
     "workspace"
@@ -28,39 +26,31 @@
     "theme": "dark"
   },
   "contributes": {
-    "keybindings": [
-      {
-        "command": "extension.copyLinePath",
-        "key": "ctrl+shift+t",
-        "mac": "cmd+k cmd+t",
-        "when": "editorTextFocus && resourceScheme == file"
-      }
-    ],
     "commands": [
       {
         "command": "extension.copyFolderStructureAsPlainText",
         "title": "Plain Text",
-        "category": "Explorer"
+        "category": "Copy Folder Structure As"
       },
       {
         "command": "extension.copyFolderStructureAsJson",
         "title": "JSON",
-        "category": "Explorer"
+        "category": "Copy Folder Structure As"
       },
       {
         "command": "extension.createProjectFromStructure",
         "title": "Create Folder Structure",
-        "category": "Explorer"
+        "category": "Folder Structure Pro"
       },
       {
         "command": "extension.copyFileName",
         "title": "Copy File Name",
-        "category": "Explorer"
+        "category": "Folder Structure Pro"
       },
       {
         "command": "extension.copyLinePath",
         "title": "Copy Line Path",
-        "category": "Editor"
+        "category": "Folder Structure Pro"
       },
       {
         "command": "extension.showWhatsNew",
@@ -78,7 +68,7 @@
       "explorer/context": [
         {
           "submenu": "extension.copyFolderStructureAs",
-          "when": "resource",
+          "when": "resource && explorerResourceIsFolder",
           "group": "5_folder-structure-pro"
         },
         {
@@ -105,7 +95,7 @@
       "editor/context": [
         {
           "command": "extension.copyLinePath",
-          "when": "editorTextFocus && resourceScheme == file",
+          "when": "editorTextFocus && isFileSystemResource",
           "group": "5_folder-structure-pro"
         }
       ]
@@ -132,12 +122,12 @@
             "node_modules",
             ".*"
           ],
-          "description": "Patterns to ignore when copying folder structure"
+          "description": "Patterns to skip when copying a folder structure. Remove \".*\" to include hidden files; .git is always skipped."
         },
         "folderStructure.respectGitignore": {
           "type": "boolean",
           "default": true,
-          "description": "Whether to respect .gitignore patterns when copying folder structure"
+          "description": "Skip what .gitignore files ignore, from the root of the repository (or workspace folder) down to the copied folder."
         },
         "folderStructure.copyLine.includeColumn": {
           "type": "boolean",
@@ -156,31 +146,30 @@
     "vscode:prepublish": "pnpm run package",
     "build:core": "pnpm --filter @folder-structure-pro/core build",
     "compile": "pnpm run check-types && pnpm run lint && node esbuild.js",
-    "watch": "pnpm run build:core && npm-run-all -p watch:*",
+    "watch": "pnpm run build:core && pnpm run \"/^watch:/\"",
     "watch:esbuild": "node esbuild.js --watch",
     "watch:tsc": "tsc --noEmit --watch --project tsconfig.json",
     "package": "pnpm run check-types && pnpm run lint && node esbuild.js --production",
     "check-types": "pnpm run build:core && tsc --noEmit && pnpm --filter folder-structure-pro run check-types:built",
     "check-types:test": "pnpm run build:core && tsc --noEmit -p test/tsconfig.json",
-    "lint": "eslint src",
+    "lint": "eslint src packages/core/src packages/cli/src",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "pnpm run build:core && vitest run && pnpm --filter @folder-structure-pro/core test && pnpm --filter folder-structure-pro test",
+    "test:vscode": "pnpm run build:core && node esbuild.js --production && node test/vscode/run.mjs",
     "test:watch": "pnpm run build:core && vitest",
-    "test:coverage": "pnpm run build:core && vitest run --coverage"
+    "test:coverage": "pnpm run build:core && vitest run --coverage && pnpm --filter @folder-structure-pro/core test:coverage && pnpm --filter folder-structure-pro test:coverage"
   },
   "devDependencies": {
     "@folder-structure-pro/core": "workspace:*",
     "@types/node": "^20.19.42",
-    "@types/vscode": "^1.54.0",
+    "@types/vscode": "1.74.0",
     "@typescript-eslint/eslint-plugin": "^8.61.0",
     "@typescript-eslint/parser": "^8.61.0",
     "@vitest/coverage-v8": "^4.1.8",
+    "@vscode/test-electron": "^3.1.0",
     "esbuild": "^0.28.0",
     "eslint": "^9.39.4",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.6",
-    "npm-run-all": "^4.1.5",
     "prettier": "^3.8.4",
     "typescript": "^5.9.3",
     "vitest": "^4.1.8"

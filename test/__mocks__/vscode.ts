@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { vi } from 'vitest';
 
 type Thenable<T> = PromiseLike<T>;
@@ -35,11 +36,7 @@ export class Uri {
     }
 
     static joinPath(base: Uri, ...segments: string[]): Uri {
-        const joined = [base.path.replace(/\/+$/, ''), ...segments]
-            .filter(Boolean)
-            .join('/')
-            .replace(/\/+/g, '/');
-        return base.with({ path: joined });
+        return base.with({ path: path.posix.join(base.path, ...segments) });
     }
 
     static parse(value: string, strict = false): Uri {
@@ -141,6 +138,7 @@ export interface Webview {
 
 export interface WebviewPanel {
     webview: Webview;
+    onDidDispose(listener: () => void): { dispose(): void };
     dispose(): void;
 }
 
@@ -216,6 +214,7 @@ const configuration: WorkspaceConfiguration = {
     update: vi.fn(() => Promise.resolve()),
 };
 
+const workspaceFolders = [{ uri: Uri.file('/workspace') }];
 export const workspace = {
     fs: {
         stat: mockFsStat,
@@ -228,7 +227,9 @@ export const workspace = {
         copy: mockFsCopy,
     },
     getConfiguration: mockGetConfiguration,
-    workspaceFolders: [{ uri: Uri.file('/workspace') }],
+    workspaceFolders,
+    getWorkspaceFolder: (uri: Uri) =>
+        workspaceFolders.find((folder) => `${uri.path}/`.startsWith(`${folder.uri.path}/`)),
     asRelativePath: mockAsRelativePath,
 };
 
@@ -257,7 +258,7 @@ export const env = {
 
 export const mockGetExtension = vi.fn(
     (_id: string): { packageJSON: { version?: string } } | undefined => ({
-        packageJSON: { version: '0.3.0' },
+        packageJSON: { version: '0.4.0' },
     }),
 );
 export const extensions = {
@@ -298,7 +299,7 @@ export function resetVscodeMocks(): void {
     mockClipboardWriteText.mockReset();
     mockOpenExternal.mockClear();
     mockGetExtension.mockReset();
-    mockGetExtension.mockImplementation(() => ({ packageJSON: { version: '0.3.0' } }));
+    mockGetExtension.mockImplementation(() => ({ packageJSON: { version: '0.4.0' } }));
     mockRegisterCommand.mockReset();
     mockRegisterCommand.mockImplementation((...args: unknown[]) => ({
         dispose: vi.fn(),

@@ -50,5 +50,13 @@ function isExecutableEntry(): boolean {
 }
 
 if (isExecutableEntry()) {
+    for (const stream of [process.stdout, process.stderr]) {
+        stream.on('error', (error: NodeJS.ErrnoException) => {
+            // The reader has seen enough, as in `export . --output - | head`.
+            if (error.code !== 'EPIPE') {
+                throw error;
+            }
+        });
+    }
     process.exitCode = await runExecutable();
 }

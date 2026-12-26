@@ -55,7 +55,8 @@ export class StructureCreationValidationError extends Error {
 
 /**
  * A step failed, so the run undid its own work. `notUndone` lists what could not be undone
- * (relative paths); when it is empty, the destination is exactly as it was before.
+ * (relative paths, and where the original of a replaced file is); when it is empty, the
+ * destination is exactly as it was before.
  */
 export class StructureCreationExecutionError extends Error {
     constructor(
@@ -97,6 +98,39 @@ function isPortablePathComponent(name: string): boolean {
         !/[. ]$/.test(name) &&
         !WINDOWS_RESERVED_NAME.test(name)
     );
+}
+
+function unsafeNameIssue(name: string): string {
+    return `"${name}" is not a safe, portable filesystem name.`;
+}
+
+/**
+ * The names in a structure that cannot be created on every system. It needs no file system, so
+ * a form can report them while the user types.
+ */
+export function findUnsafeNames(structure: FolderStructure): string[] {
+    const issues: string[] = [];
+    const check = (name: string): boolean => {
+        const safe = isPortablePathComponent(name);
+        if (!safe) {
+            issues.push(unsafeNameIssue(name));
+        }
+        return safe;
+    };
+    const visit = (node: FolderStructure): void => {
+        for (const [name, value] of Object.entries(node)) {
+            if (!check(name)) {
+                continue;
+            }
+            if (isDirectoryNode(value)) {
+                visit(value);
+            } else if (isFileLeaf(value)) {
+                fileLeafToFileNames(name, value).forEach(check);
+            }
+        }
+    };
+    visit(structure);
+    return issues;
 }
 
 function pathKey(segments: readonly string[]): string {
@@ -188,7 +222,7 @@ export async function planStructureCreation(
         parentDirectories: readonly FolderPath[],
     ): FolderPath | undefined => {
         if (!isPortablePathComponent(name)) {
-            issues.push(`"${name}" is not a safe, portable filesystem name.`);
+            issues.push(unsafeNameIssue(name));
             return undefined;
         }
 
@@ -259,7 +293,7 @@ export async function planStructureCreation(
             }
 
             if (!isPortablePathComponent(name)) {
-                issues.push(`"${name}" is not a safe, portable filesystem name.`);
+                issues.push(unsafeNameIssue(name));
                 continue;
             }
             for (const fileName of fileLeafToFileNames(name, value)) {
@@ -321,17 +355,24 @@ interface CreationJournal {
 }
 
 /** Undoes a run, newest change first. Returns what could not be undone. */
-async function rollBack(fileSystem: CreationRollback, journal: CreationJournal): Promise<string[]> {
+async function rollBack(
+    fileSystem: FolderStructureFileSystem & CreationRollback,
+    destination: FolderPath,
+    journal: CreationJournal,
+): Promise<string[]> {
     const notUndone: string[] = [];
-    const attempt = async (relativePath: string, undo: () => Promise<void>) => {
+    const attempt = async (description: string, undo: () => Promise<void>) => {
         try {
             await undo();
         } catch {
-            notUndone.push(relativePath);
+            notUndone.push(description);
         }
     };
     for (const { entry, backup } of [...journal.replaced].reverse()) {
-        await attempt(entry.relativePath, () => fileSystem.restoreFile(backup, entry.path));
+        await attempt(
+            `${entry.relativePath} (its original contents are in ${fileSystem.relative(destination, backup)})`,
+            () => fileSystem.restoreFile(backup, entry.path),
+        );
     }
     for (const entry of [...journal.files].reverse()) {
         await attempt(entry.relativePath, () => fileSystem.removeFile(entry.path));
@@ -410,18 +451,21 @@ export async function executeStructureCreation(
     }
 
     await assertKnownDirectory(fileSystem, plan.destination);
-    for (const entry of plan.entries) {
-        await assertPlanEntryUnchanged(fileSystem, entry);
-    }
 
     const journal: CreationJournal = { directories: [], files: [], replaced: [] };
     const directories = plan.entries.filter((entry) => entry.kind === 'directory');
     const files = plan.entries.filter((entry) => entry.kind === 'file');
+    let checkedParents: readonly FolderPath[] | undefined;
     for (const entry of [...directories, ...files]) {
         try {
             throwIfAborted(options.signal);
-            for (const parent of entry.parentDirectories) {
-                await assertKnownDirectory(fileSystem, parent);
+            // Entries of the same folder share this list, so its folders are checked once for
+            // all of them, and again when the run comes to another folder.
+            if (entry.parentDirectories !== checkedParents) {
+                for (const parent of entry.parentDirectories) {
+                    await assertKnownDirectory(fileSystem, parent);
+                }
+                checkedParents = entry.parentDirectories;
             }
             await assertPlanEntryUnchanged(fileSystem, entry);
 
@@ -451,7 +495,7 @@ export async function executeStructureCreation(
                 result.filesCreated++;
             }
         } catch (cause) {
-            const notUndone = await rollBack(fileSystem, journal);
+            const notUndone = await rollBack(fileSystem, plan.destination, journal);
             throw new StructureCreationExecutionError(entry.relativePath, cause, notUndone);
         }
     }

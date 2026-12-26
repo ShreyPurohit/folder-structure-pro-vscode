@@ -79,26 +79,36 @@ export function splitCommand(value: string): string[] {
     return parts;
 }
 
-function executableExists(command: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform) {
-    const extensions =
-        platform === 'win32' ? ['', ...(env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';')] : [''];
+function findExecutable(
+    command: string,
+    env: NodeJS.ProcessEnv,
+    platform: NodeJS.Platform,
+): string | undefined {
+    let extensions = [''];
+    if (platform === 'win32') {
+        // Windows only runs files with one of these extensions. A file without one, such as
+        // the shell script "code" next to "code.cmd", is not the program.
+        extensions = (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean);
+        const own = path.extname(command).toLowerCase();
+        if (extensions.some((extension) => extension.toLowerCase() === own)) {
+            extensions = ['', ...extensions];
+        }
+    }
     const directories = path.isAbsolute(command)
         ? ['']
         : (env.PATH ?? '').split(path.delimiter).filter(Boolean);
     for (const directory of directories) {
         for (const extension of extensions) {
+            const candidate = path.join(directory, `${command}${extension}`);
             try {
-                accessSync(
-                    path.join(directory, `${command}${extension}`),
-                    platform === 'win32' ? constants.F_OK : constants.X_OK,
-                );
-                return true;
+                accessSync(candidate, platform === 'win32' ? constants.F_OK : constants.X_OK);
+                return candidate;
             } catch {
                 // try the next candidate
             }
         }
     }
-    return false;
+    return undefined;
 }
 
 /** The user's choice first ($VISUAL, then $EDITOR), then a default that is usually installed. */
@@ -121,7 +131,7 @@ export function resolveEditor(environment: EditorEnvironment): EditorCommand | u
 function editorName(editor: EditorCommand, environment: EditorEnvironment): string {
     const name = path
         .basename(editor.command)
-        .replace(/\.exe$/i, '')
+        .replace(/\.(exe|cmd|bat)$/i, '')
         .toLowerCase();
     if (name !== 'editor') {
         return name;
@@ -232,17 +242,54 @@ function systemCharmap(): string | undefined {
     return result.error ? undefined : result.stdout.trim() || undefined;
 }
 
+/** Characters with a meaning in cmd.exe. A caret before one makes it ordinary. */
+const CMD_SPECIAL = /[()\][%!^"`<>&|;, *?]/g;
+
+function escapeForCmd(argument: string): string {
+    // Backslashes before the closing quote are doubled, or they would escape it.
+    const quoted = `"${argument.replace(/\\+$/, '$&$&')}"`;
+    return quoted.replace(CMD_SPECIAL, '^$&');
+}
+
+/** Runs the editor with the terminal handed over to it. */
+export function runEditor(
+    command: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    platform: NodeJS.Platform,
+): { status: number | null; error?: NodeJS.ErrnoException } {
+    const script = platform === 'win32' ? findExecutable(command, env, platform) : undefined;
+    if (script && /\.(cmd|bat)$/i.test(script)) {
+        // Batch files, such as VS Code's "code.cmd", only run through cmd.exe. They read their
+        // arguments a second time, where a quote or line break would end one early.
+        if (args.some((argument) => /["\r\n]/.test(argument))) {
+            throw new EditorUnavailableError(
+                `The editor "${command}" is a batch file, so its options cannot contain quotes or line breaks. Change the EDITOR or VISUAL environment variable.`,
+            );
+        }
+        const line = [
+            path.normalize(script).replace(CMD_SPECIAL, '^$&'),
+            ...args.map(escapeForCmd),
+        ].join(' ');
+        return spawnSync(env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
+            stdio: 'inherit',
+            env,
+            windowsVerbatimArguments: true,
+        });
+    }
+    return spawnSync(command, args, { stdio: 'inherit', shell: false, env });
+}
+
 export const systemEditor: EditorAdapter = createEditor({
     env: process.env,
     platform: process.platform,
-    exists: (command) => executableExists(command, process.env, process.platform),
-    run: (command, args) => {
-        const result = spawnSync(command, args, {
-            stdio: 'inherit',
-            shell: false,
-            env: withUtf8Locale(process.env, process.platform, systemCharmap),
-        });
-        return { status: result.status, error: result.error as NodeJS.ErrnoException | undefined };
-    },
+    exists: (command) => findExecutable(command, process.env, process.platform) !== undefined,
+    run: (command, args) =>
+        runEditor(
+            command,
+            args,
+            withUtf8Locale(process.env, process.platform, systemCharmap),
+            process.platform,
+        ),
     tempRoot: tmpdir(),
 });

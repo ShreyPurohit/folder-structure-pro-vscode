@@ -32,15 +32,18 @@ describe('copyFileName command', () => {
         expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('README.md');
     });
 
-    it('rejects non-file schemes', async () => {
-        const target = new vscode.Uri('untitled', '', '/Untitled-1', '', '');
+    it('copies the name of a remote file, by the rules of the remote system', async () => {
+        const target = vscode.Uri.from({
+            scheme: 'vscode-remote',
+            authority: 'ssh-remote+host',
+            path: '/home/me/a\\b.ts',
+        });
         vi.spyOn(FileSystemService, 'isDirectory').mockResolvedValue(false);
 
         await copyFileName(target);
 
-        expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(
-            expect.stringContaining('only supported for local files'),
-        );
+        expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith('a\\b.ts');
+        expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
     });
 
     it('rejects directories and missing targets', async () => {
