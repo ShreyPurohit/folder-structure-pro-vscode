@@ -1,6 +1,6 @@
 # Folder Structure Pro: project brief
 
-The starting point for anyone, human or AI, working on this repository. Written 26 December 2026 at commit `d5c0b66` (extension 0.3.0, CLI 0.2.0) from the source code. Update it when the behaviour changes.
+The starting point for anyone, human or AI, working on this repository. Written 26 December 2026 from the source code, for extension 0.4.0 and CLI 0.3.0. Update it when the behaviour changes.
 
 ## 1. Product
 
@@ -72,7 +72,7 @@ Core is private and never published. esbuild bundles it into both products.
 | -------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- |
 | Copy Folder Structure As → Plain Text / JSON | `extension.copyFolderStructureAsPlainText`, `…AsJson` | Explorer menu                                     |
 | Create Folder Structure                      | `extension.createProjectFromStructure`                | Clicked folder (or a picker), then a live preview |
-| Copy File Name                               | `extension.copyFileName`                              | Local files only                                  |
+| Copy File Name                               | `extension.copyFileName`                              | Files only, also remote                           |
 | Copy Line Path                               | `extension.copyLinePath`                              | `path:line`; no default shortcut                  |
 | What's New                                   | `extension.showWhatsNew`                              | Command Palette                                   |
 

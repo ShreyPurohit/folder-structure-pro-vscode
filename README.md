@@ -39,7 +39,7 @@
 
 ## Features
 
-<img src="./assets/folder_structure_pro.png" alt="Folder Structure Pro Features" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/folder_structure_pro.png" alt="The Create Folder Structure panel, with its format choice, example, destination, live preview, summary and Create button labeled" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 ### 📁 Copy Folder Structure
 
@@ -111,6 +111,8 @@ mkdir new-project
 folder-structure-pro create folder-structure.txt --to ./new-project
 ```
 
+<img src="./assets/folder-structure-pro-cli.png" alt="The interactive CLI copying a project structure to the clipboard" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+
 The CLI supports interactive mode, clipboard copying, text and JSON formats, flexible filtering, and safe structure creation.
 
 - 📦 **[Get it on npm](https://www.npmjs.com/package/folder-structure-pro)**
@@ -161,7 +163,7 @@ Configure the extension to work exactly how you want:
 
 ### 🎛️ Settings Preview
 
-<img src="./assets/cfs_settings.png" alt="Extension Settings" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/cfs_settings.png" alt="The five Folder Structure Pro settings in VS Code" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -169,25 +171,25 @@ Configure the extension to work exactly how you want:
 
 ### 🖱️ Context Menu Integration
 
-<img src="./assets/context.png" alt="Explorer Context Menu" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/context.png" alt="Explorer menus: Copy Folder Structure As and Create Folder Structure on a folder, Copy File Name on a file" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 ### 📄 Copy File Name in Action
 
-<img src="./assets/copy_file_name.gif" alt="Copy File Name Demo" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/copy_file_name.gif" alt="Copying a file name from the Explorer menu and pasting it into an editor" style="border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 ### 🏗️ Create Folder Structure
 
 #### 💼 Common Usage
 
-<img src="./assets/common_usage.gif" alt="Common Usage Demo" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/common_usage.gif" alt="Copying the structure of one folder and creating it inside another" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 #### 🔗 With Git Ingest Integration
 
-<img src="./assets/usage_with_gitIngest.gif" alt="Git Ingest Integration Demo" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/usage_with_gitIngest.gif" alt="Copying a repository structure from GitIngest and creating it in VS Code" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 ### 📋 Copy Line Path
 
-<img src="./assets/copy_path_line.gif" alt="Copy Line Path Demo" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
+<img src="./assets/copy_path_line.gif" alt="Copying a line path and pasting it into Quick Open to jump to that line" style="width: 100%; border: 4px solid rgba(255, 255, 255, 0.9); border-radius: 8px; box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);">
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -275,7 +277,7 @@ Directory structure:
 
 - 📋 Copies `relative/path/to/file:line` (or absolute path if enabled)
 - `:column` can be appended if enabled in settings
-- `utils/animations/executionAnimations.ts:152:16`
+- `lib/cart.ts:24`, or `lib/cart.ts:24:5` with the column
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -285,7 +287,8 @@ Directory structure:
 
 **🚫 No Option in Context Menu**
 
-- 🔄 **Solution**: Reload VS Code (`Ctrl+Shift+P` → "Reload Window")
+- 🖱️ **Copy Folder Structure As** appears on folders only, and **Copy File Name** on files only
+- 🔄 **Solution**: If they are still missing, reload VS Code (`Ctrl+Shift+P` → "Reload Window")
 
 **📋 Clipboard Not Working**
 
