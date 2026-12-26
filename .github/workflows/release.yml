@@ -1,4 +1,4 @@
-# Build a VSIX and optionally attach it to a GitHub Release.
+# Run every check, build a VSIX and optionally attach it to a GitHub Release.
 # Marketplace publishing is handled separately by the manual Publish workflow.
 
 name: Release
@@ -14,27 +14,44 @@ on:
                 default: false
 
 permissions:
-    contents: write
+    contents: read
 
 concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false
 
 jobs:
+    checks:
+        name: Checks
+        uses: ./.github/workflows/ci.yml
+
     release:
         name: Build VSIX and GitHub Release
+        needs: checks
         runs-on: ubuntu-latest
+        permissions:
+            contents: write
         steps:
             - name: Checkout
-              uses: actions/checkout@v5
+              uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+            - name: Check that the tag matches the package version
+              if: github.ref_type == 'tag'
+              shell: bash
+              run: |
+                  VERSION=$(node -p "require('./package.json').version")
+                  if [[ "${GITHUB_REF_NAME}" != "v${VERSION}" ]]; then
+                    echo "::error::The tag is ${GITHUB_REF_NAME}, but package.json says ${VERSION}."
+                    exit 1
+                  fi
 
             - name: Setup pnpm
-              uses: pnpm/action-setup@v4
+              uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
               with:
                   version: 12.21.0
 
             - name: Setup Node.js
-              uses: actions/setup-node@v5
+              uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
               with:
                   node-version: '24'
                   cache: pnpm
@@ -55,7 +72,7 @@ jobs:
               run: pnpm dlx @vscode/vsce@4.0.0 package --no-dependencies --out "${{ steps.meta.outputs.vsix }}"
 
             - name: Upload VSIX artifact
-              uses: actions/upload-artifact@v6
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: folder-structure-pro-${{ steps.meta.outputs.version }}
                   path: ${{ steps.meta.outputs.vsix }}
@@ -64,7 +81,7 @@ jobs:
 
             - name: Create GitHub Release
               if: github.ref_type == 'tag' || inputs.create_github_release
-              uses: softprops/action-gh-release@v3
+              uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
               with:
                   tag_name: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.meta.outputs.version) }}
                   name: Folder Structure Pro ${{ steps.meta.outputs.version }}

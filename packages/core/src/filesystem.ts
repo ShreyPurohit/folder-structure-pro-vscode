@@ -65,8 +65,9 @@ export interface FolderStructureFileSystem {
     exists(path: FolderPath): Promise<boolean>;
 
     /**
-     * Creates this directory and missing parents; an existing directory is
-     * accepted. This operation does not guarantee symlink prevention.
+     * Creates this one directory; its parent must exist. Rejects with ALREADY_EXISTS when
+     * anything is already there, so a run never records, and later undoes, a directory it
+     * did not create. A provider without an atomic check leaves a brief race.
      */
     createDirectory(path: FolderPath): Promise<void>;
 
@@ -90,6 +91,9 @@ export interface FolderStructureFileSystem {
     relative(base: FolderPath, path: FolderPath): string;
 
     basename(path: FolderPath): string;
+
+    /** Returns the directory that contains this path, or undefined at the top. */
+    parent(path: FolderPath): FolderPath | undefined;
 }
 
 /**

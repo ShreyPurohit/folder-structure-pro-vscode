@@ -1,5 +1,6 @@
 import {
     FolderFileSystemError,
+    countEntries,
     executeStructureCreation,
     formatJson,
     formatPlainText,
@@ -10,11 +11,13 @@ import {
     type FolderStructure,
     type PlannedCreationEntry,
 } from '@folder-structure-pro/core';
+import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import {
     CliArgumentError,
     formatCliHelp,
     parseCliArguments,
+    parsePatterns,
     type ParsedCliArguments,
     type ScanCommandOptions,
 } from './arguments.js';
@@ -83,33 +86,11 @@ async function answer<T>(pending: Promise<PromptResult<T>>): Promise<T> {
     return result;
 }
 
-function parsePatterns(value: string): string[] {
-    return value
-        .split(',')
-        .map((pattern) => pattern.trim())
-        .filter(Boolean);
-}
-
+/** What was found inside the scanned folder, which is itself the only root entry. */
 function summarizeStructure(structure: FolderStructure): { entries: number; directories: number } {
-    let entries = 0;
-    let directories = 0;
-
-    const visit = (node: FolderStructure): void => {
-        for (const value of Object.values(node)) {
-            entries++;
-            if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-                directories++;
-                visit(value);
-            }
-        }
-    };
-
-    for (const value of Object.values(structure)) {
-        if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-            visit(value);
-        }
-    }
-    return { entries, directories };
+    const { folders, files } = countEntries(structure);
+    const directories = folders - Object.keys(structure).length;
+    return { entries: directories + files, directories };
 }
 
 async function resolveScanRoot(
@@ -118,12 +99,18 @@ async function resolveScanRoot(
     requestedDirectory: string,
 ): Promise<ReturnType<NodeFileSystemAdapter['toFolderPath']>> {
     const rootPath = fileSystem.toFolderPath(path.resolve(cwd, requestedDirectory.trim() || cwd));
-    const rootMetadata = await fileSystem.lstat(rootPath);
-    if (rootMetadata.kind !== 'directory' || rootMetadata.symlink !== 'not-a-symlink') {
-        throw new FolderFileSystemError(
-            'NOT_DIRECTORY',
-            'Choose an existing directory that is not a symbolic link.',
-        );
+    const { kind } = await fileSystem.lstat(rootPath);
+    if (kind === 'symlink') {
+        // Reading it checks now, before any questions, that the link leads to a directory.
+        await fileSystem.readDirectory(rootPath).catch((cause: unknown) => {
+            throw new FolderFileSystemError(
+                'NOT_DIRECTORY',
+                'This link does not lead to a folder that can be read.',
+                { cause },
+            );
+        });
+    } else if (kind !== 'directory') {
+        throw new FolderFileSystemError('NOT_DIRECTORY', 'Choose an existing directory.');
     }
     return rootPath;
 }
@@ -240,22 +227,37 @@ function formatCommandError(error: unknown): string {
     return error instanceof Error ? error.message : 'An unexpected error occurred.';
 }
 
+async function planCreation(
+    fileSystem: NodeFileSystemAdapter,
+    destination: string,
+    structure: FolderStructure,
+): ReturnType<typeof planStructureCreation> {
+    const folder = fileSystem.toFolderPath(destination);
+    if (!(await fileSystem.exists(folder))) {
+        throw new Error(`Folder not found: ${destination}. Create it first.`);
+    }
+    return planStructureCreation(fileSystem, folder, structure);
+}
+
+/** Ctrl+C, a request to stop, and closing the terminal. */
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
 /**
  * Runs the creation so that Ctrl+C stops it between steps and undoes it, instead of ending
- * the process halfway through.
+ * the process halfway through. Pressing it again does not stop the undoing.
  */
 async function createAllOrNothing(
     ...[fileSystem, plan, conflictResolution]: Parameters<typeof executeStructureCreation>
 ): ReturnType<typeof executeStructureCreation> {
     const controller = new AbortController();
     const onInterrupt = (): void => controller.abort();
-    process.once('SIGINT', onInterrupt);
+    STOP_SIGNALS.forEach((signal) => process.on(signal, onInterrupt));
     try {
         return await executeStructureCreation(fileSystem, plan, conflictResolution, {
             signal: controller.signal,
         });
     } finally {
-        process.off('SIGINT', onInterrupt);
+        STOP_SIGNALS.forEach((signal) => process.off(signal, onInterrupt));
     }
 }
 
@@ -269,7 +271,7 @@ function formatCreationResult(
 }
 
 async function runDirectCommand(
-    command: Exclude<ParsedCliArguments, { kind: 'interactive' } | { kind: 'help' }>,
+    command: Exclude<ParsedCliArguments, { kind: 'interactive' | 'help' | 'version' }>,
     dependencies: ExecutableDependencies,
     stdout: CliWriter,
     stderr: CliWriter,
@@ -282,13 +284,12 @@ async function runDirectCommand(
             if (command.kind === 'copy') {
                 const method = await clipboard.write(generated.content);
                 const message = describeCopy(countLabel(generated.entries, 'entry'), method);
-                await stderr(`${formatBlock(message)}${formatSuccessFooter()}\n`);
+                await stderr(`${formatBlock(message)}\n`);
                 return 0;
             }
 
             if (command.output === '-') {
                 await stdout(`${generated.content}\n`);
-                await stderr(`${formatSuccessFooter()}\n`);
                 return 0;
             }
             const result = await exportStructure(
@@ -306,9 +307,7 @@ async function runDirectCommand(
                     );
                 },
             );
-            await stderr(
-                `Exported ${countLabel(generated.entries, 'entry')} to ${result}.${formatSuccessFooter()}\n`,
-            );
+            await stderr(`Exported ${countLabel(generated.entries, 'entry')} to ${result}.\n`);
             return 0;
         }
 
@@ -317,8 +316,8 @@ async function runDirectCommand(
                 ? await (dependencies.readStdin ?? readStdinText)()
                 : await readStructureText(fileSystem, cwd, command.structureFile);
         const structure = parseStructureOrThrow(structureText, command.format);
-        const destination = fileSystem.toFolderPath(path.resolve(cwd, command.destination));
-        const plan = await planStructureCreation(fileSystem, destination, structure);
+        const destination = path.resolve(cwd, command.destination);
+        const plan = await planCreation(fileSystem, destination, structure);
         if (command.onConflict === 'fail' && plan.conflicts.length > 0) {
             throw new FolderFileSystemError(
                 'ALREADY_EXISTS',
@@ -330,7 +329,7 @@ async function runDirectCommand(
             plan,
             command.onConflict === 'replace' ? 'replace' : 'skip',
         );
-        await stderr(`${formatCreationResult(result)}${formatSuccessFooter()}\n`);
+        await stderr(`${formatCreationResult(result)}\n`);
         return 0;
     } catch (error) {
         const message = formatCommandError(error);
@@ -339,6 +338,37 @@ async function runDirectCommand(
         );
         return 1;
     }
+}
+
+type ScanOptions = Omit<ScanCommandOptions, 'directory'>;
+
+/** Named in the confirmDefaultOptions prompt: keep the two in step. */
+const DEFAULT_SCAN_OPTIONS: ScanOptions = {
+    format: 'text',
+    ignorePatterns: [],
+    respectGitignore: true,
+    includeHidden: false,
+};
+
+async function askScanOptions(prompts: CliPrompts): Promise<ScanOptions> {
+    const format = await answer(prompts.chooseFormat());
+
+    const filters = await answer(prompts.chooseFilters());
+
+    const rawPatterns = await answer(prompts.enterIgnorePatterns());
+
+    const rawDepth = await answer(prompts.enterMaxDepth());
+
+    const normalizedDepth = rawDepth.trim();
+    if (normalizedDepth !== '' && !/^\d+$/.test(normalizedDepth)) {
+        throw new RangeError('Maximum depth must be a non-negative whole number.');
+    }
+    const maxDepth = normalizedDepth === '' ? undefined : Number.parseInt(normalizedDepth, 10);
+    if (maxDepth !== undefined && (!Number.isSafeInteger(maxDepth) || maxDepth < 0)) {
+        throw new RangeError('Maximum depth must be a non-negative whole number.');
+    }
+
+    return { format, ...filters, ignorePatterns: parsePatterns(rawPatterns), maxDepth };
 }
 
 export async function runCli(dependencies: CliDependencies): Promise<number> {
@@ -354,31 +384,12 @@ export async function runCli(dependencies: CliDependencies): Promise<number> {
 
         const rootPath = await resolveScanRoot(fileSystem, cwd, requestedTarget);
 
-        const format = await answer(prompts.chooseFormat());
-
-        const filters = await answer(prompts.chooseFilters());
-
-        const rawPatterns = await answer(prompts.enterIgnorePatterns());
-
-        const rawDepth = await answer(prompts.enterMaxDepth());
-
-        const normalizedDepth = rawDepth.trim();
-        if (normalizedDepth !== '' && !/^\d+$/.test(normalizedDepth)) {
-            throw new RangeError('Maximum depth must be a non-negative whole number.');
-        }
-        const maxDepth = normalizedDepth === '' ? undefined : Number.parseInt(normalizedDepth, 10);
-        if (maxDepth !== undefined && (!Number.isSafeInteger(maxDepth) || maxDepth < 0)) {
-            throw new RangeError('Maximum depth must be a non-negative whole number.');
-        }
+        const options = (await answer(prompts.confirmDefaultOptions()))
+            ? DEFAULT_SCAN_OPTIONS
+            : await askScanOptions(prompts);
 
         const generated = await prompts.withSpinner('Scanning folder…', 'Folder scanned', () =>
-            generateStructure(fileSystem, rootPath, {
-                format,
-                ignorePatterns: parsePatterns(rawPatterns),
-                respectGitignore: filters.respectGitignore,
-                includeHidden: filters.includeHidden,
-                maxDepth,
-            }),
+            generateStructure(fileSystem, rootPath, options),
         );
         const summaryText = `${generated.entries} entries (${generated.directories} directories); ${generated.content.length} characters`;
         prompts.showPreview(createBoundedPreview(generated.content), summaryText);
@@ -438,7 +449,7 @@ export async function runCli(dependencies: CliDependencies): Promise<number> {
 
         const requestedOutput = await answer(
             prompts.enterOutputPath(
-                path.join(cwd, `folder-structure.${format === 'text' ? 'txt' : 'json'}`),
+                path.join(cwd, `folder-structure.${options.format === 'text' ? 'txt' : 'json'}`),
             ),
         );
 
@@ -553,8 +564,8 @@ async function runStructureCreation(dependencies: CliDependencies): Promise<numb
     const { fileSystem, prompts, cwd } = dependencies;
     const structure = await collectStructure(dependencies);
     const destinationResult = await answer(prompts.enterDestinationDirectory(cwd));
-    const destination = fileSystem.toFolderPath(path.resolve(cwd, destinationResult.trim() || cwd));
-    const plan = await planStructureCreation(fileSystem, destination, structure);
+    const destination = path.resolve(cwd, destinationResult.trim() || cwd);
+    const plan = await planCreation(fileSystem, destination, structure);
     const summary = creationSummary(plan.entries, plan.conflicts.length);
     prompts.showPreview(createBoundedPreview(formatCreationPreview(plan.entries)), summary);
 
@@ -595,6 +606,12 @@ export async function runExecutable(options: RunExecutableOptions = {}): Promise
             `${error instanceof CliArgumentError ? error.message : formatCommandError(error)}\nUse --help to see available commands and options.\n`,
         );
         return 2;
+    }
+
+    if (command.kind === 'version') {
+        const manifest = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+        await stdout(`${(JSON.parse(manifest) as { version: string }).version}\n`);
+        return 0;
     }
 
     if (command.kind === 'help') {

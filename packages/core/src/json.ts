@@ -18,12 +18,12 @@ function stripLineComment(line: string): string {
                 inString = true;
             }
             if (character === '/' && line[index + 1] === '/') {
-                if (index > 0 && /\s/.test(line[index - 1])) {
+                if (index === 0 || /\s/.test(line[index - 1])) {
                     return line.slice(0, index).trimEnd();
                 }
             }
             if (character === '#') {
-                if (index > 0 && /\s/.test(line[index - 1])) {
+                if (index === 0 || /\s/.test(line[index - 1])) {
                     return line.slice(0, index).trimEnd();
                 }
             }

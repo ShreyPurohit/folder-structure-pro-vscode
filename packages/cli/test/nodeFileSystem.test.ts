@@ -67,16 +67,19 @@ describe('NodeFileSystemAdapter', () => {
         await expect(adapter.lstat(missingPath)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
 
-    it('creates directories recursively and accepts existing directories', async () => {
+    it('creates one new directory, and refuses one that already exists', async () => {
         const root = await createTemporaryDirectory();
-        const nestedPath = adapter.toFolderPath(path.join(root, 'nested', 'directory'));
+        const directory = path.join(root, 'new');
 
-        await adapter.createDirectory(nestedPath);
-        await adapter.createDirectory(nestedPath);
+        await adapter.createDirectory(adapter.toFolderPath(directory));
 
-        const stats = await fs.stat(nestedPath);
-        expect(stats.isDirectory()).toBe(true);
-        await expect(adapter.createDirectory(adapter.toFolderPath(root))).resolves.toBeUndefined();
+        expect((await fs.stat(directory)).isDirectory()).toBe(true);
+        await expect(
+            adapter.createDirectory(adapter.toFolderPath(directory)),
+        ).rejects.toMatchObject({ code: 'ALREADY_EXISTS' });
+        await expect(
+            adapter.createDirectory(adapter.toFolderPath(path.join(root, 'missing', 'child'))),
+        ).rejects.toMatchObject({ code: 'NOT_FOUND' });
     });
 
     it('rejects an existing file as a directory', async () => {
@@ -120,6 +123,10 @@ describe('NodeFileSystemAdapter', () => {
         } else {
             expect(adapter.joinChild(root, 'a\\b')).toBe(path.join(root, 'a\\b'));
         }
+    });
+
+    it.runIf(process.platform === 'win32')('names a drive after its letter', () => {
+        expect(adapter.basename(adapter.toFolderPath('C:\\'))).toBe('C:');
     });
 
     it('returns normalized relative paths and basenames', async () => {

@@ -30,7 +30,6 @@
 - [Settings](#settings)
 - [Live Previews](#live-previews)
 - [Output Examples](#output-examples)
-- [How It Works](#how-it-works)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
@@ -52,12 +51,12 @@
 ### 🏗️ Create Folder Structure
 
 - 📝 **Multiple Input Formats**: Support for JSON and Plain Text
-- 🖥️ **Modern UI**: Shows the destination folder, a live preview of what will be created, each line to fix, and a count on the Create button; works in narrow editor groups
+- 🖥️ **Clear Panel**: Uses your VS Code theme, high contrast included, and works with the keyboard. Shows the destination folder, a live preview of what will be created, each line to fix, and a count on the Create button; works in narrow editor groups
 - 🔄 **Smart Handling**: Existing folders are reused; for existing files you choose Replace or Skip
-- 🗑️ **Safe Replace**: Only the conflicting files are emptied, and their old versions go to the Trash
+- 🗑️ **Safe Replace**: Only the conflicting files are emptied, and their old versions go to the Trash. Remote folders usually have none; you are told before anything is replaced
 - 🛡️ **All or Nothing**: If anything fails, or you press Cancel, everything that run created is removed and replaced files are restored
 - 🔒 **Safe Names**: Names that would leave the chosen folder (such as `../`) are refused before anything is created
-- 💬 **Inline Comment Support**: `#` and `//` comments are silently ignored — paste annotated structures from READMEs or AI output directly
+- 💬 **Inline Comment Support**: `#` and `//` comments are ignored — paste annotated structures from READMEs or AI output directly ([what this means for names with `#`](#-plain-text-rules))
 
 ### 📄 Copy File Name
 
@@ -68,7 +67,7 @@
 
 - 📋 **Copy jump-ready `relative/path:line`** for VS Code Quick Open
 - ⚙️ **Configurable**: Optional `:column` and absolute path modes
-- ⌨️ **Keyboard Binding**: `Ctrl+Shift+T` / `CMD+k CMD+t` on Mac
+- ⌨️ **Your Own Shortcut**: No shortcut is set by default; assign one to **Copy Line Path** in Keyboard Shortcuts (`Ctrl+K Ctrl+S` / `Cmd+K Cmd+S`)
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -107,8 +106,9 @@ folder-structure-pro copy
 # Export a structure to a text file
 folder-structure-pro export . --output folder-structure.txt
 
-# Recreate a project from an exported structure
-folder-structure-pro create structure.txt --to ./new-project --yes
+# Recreate it in a new folder
+mkdir new-project
+folder-structure-pro create folder-structure.txt --to ./new-project
 ```
 
 The CLI supports interactive mode, clipboard copying, text and JSON formats, flexible filtering, and safe structure creation.
@@ -126,15 +126,15 @@ Requires Node.js `>=22.14.0`.
 
 1. 🖱️ Right-click a folder in VS Code Explorer
 2. 📋 Select **"Copy Folder Structure As"** and choose **Plain Text** or **JSON**
-3. 📄 Structure is copied to clipboard in the selected format
+3. 📄 The structure is copied to the clipboard, without what your settings and `.gitignore` files exclude
 
 ### 🏗️ Create Folder Structure
 
-1. 🖱️ Right-click in Explorer **OR** use Command Palette (`Ctrl+Shift+P`)
+1. 🖱️ Right-click a folder in Explorer **OR** use Command Palette (`Ctrl+Shift+P`)
 2. 🎯 Choose **"Create Folder Structure"**
-3. 📂 Select the target directory
-4. 📝 Choose format and paste your structure
-5. ✨ Click **Create** and watch the magic happen!
+3. 📂 Check the destination: the folder you clicked, or the one you pick when starting from the Command Palette. **Change…** picks another
+4. 📝 Choose the format and paste your structure. The preview shows what will be created, or what to fix
+5. ✨ Click **Create**. If files already exist, you are asked whether to replace or skip them
 
 ### 📄 Copy File Name
 
@@ -143,7 +143,7 @@ Requires Node.js `>=22.14.0`.
 ### 📋 Copy Line Path
 
 - 🖱️ Right-click inside the editor → 📋 **"Copy Line Path"**
-- 📝 Paste into Quick Open (`Ctrl+P` / `Cmd+P`) to jump directly to that line.
+- 📝 Paste into Quick Open (`Ctrl+P` / `Cmd+P`) to jump directly to that line. Paths always use `/`, and lines and columns count from 1.
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -151,11 +151,13 @@ Requires Node.js `>=22.14.0`.
 
 Configure the extension to work exactly how you want:
 
-- 📄 **outputFormat**: Choose between JSON Format or Plain Text Format
-- 🚫 **ignorePatterns**: Specify patterns to ignore when copying structures
-- 🙈 **respectGitignore**: Honor .gitignore rules (recommended: enabled)
-- 🧩 **includecolumn**: Include column number in copied path:line
-- 🛣️ **useAbsolutePath**: Use absolute paths instead of workspace-relative
+| Setting                                    | Default                  | What it does                                                                                                                     |
+| ------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `folderStructure.outputFormat`             | `Plain Text Format`      | The format **Create Folder Structure** starts with: `Plain Text Format` or `JSON Format`                                         |
+| `folderStructure.ignorePatterns`           | `["node_modules", ".*"]` | Patterns to leave out when copying a structure. Remove `.*` to include hidden files such as `.github`; `.git` is always left out |
+| `folderStructure.respectGitignore`         | `true`                   | Leave out what `.gitignore` files ignore, from the repository root down to the copied folder                                     |
+| `folderStructure.copyLine.includeColumn`   | `false`                  | Add the column to a copied line path: `path:line:column`                                                                         |
+| `folderStructure.copyLine.useAbsolutePath` | `false`                  | Copy the absolute path instead of the workspace-relative one                                                                     |
 
 ### 🎛️ Settings Preview
 
@@ -262,47 +264,18 @@ Directory structure:
 ### 📝 Plain Text Rules:
 
 - ✅ The `Directory structure:` heading is optional
-- 🔗 Every line must use tree connectors (`├──` or `└──`)
-- 📁 One or more root entries; directories end with `/`, and root-level files are supported
+- 🖥️ Output of the `tree` command works as it is, from Linux, macOS and Windows (`tree /F`, copied from the terminal)
+- 🔗 Every entry needs a tree connector (`├──` or `└──`), except a first line such as `my-app/`, which becomes the root folder
+- 📁 One or more root entries; directories end with `/` or have entries below them, and root-level files are supported. An empty folder without `/` is read as a file
 - 📏 Consistent indentation (increases by one level each time)
-- 💬 Inline comments (`# ...` or `// ...`) after a space are silently ignored — names like `C#-project` are safe
-- ⚠️ Invalid lines are listed in the preview with their line numbers; **Create Structure** stays disabled until every line can be read
+- 💬 Inline comments (`# ...` or `// ...`) after a space are ignored. Names like `C#-project` are safe, but a name with a space before `#` is cut there: `notes #1.md` becomes `notes`, and `C #/` becomes a file named `C`. Use JSON for such names
+- ⚠️ Invalid lines are listed in the preview with their line numbers; **Create** stays disabled until every line can be read
 
 ### 📋 Copy Line Path
 
 - 📋 Copies `relative/path/to/file:line` (or absolute path if enabled)
 - `:column` can be appended if enabled in settings
 - `utils/animations/executionAnimations.ts:152:16`
-
-<hr style="border: 2px solid black; width: 100%; " />
-
-## How It Works
-
-### 📁 Copy Folder Structure
-
-1. 🔍 **Scans** the selected folder intelligently
-2. 🙈 **Respects** .gitignore and exclude patterns
-3. 🚫 **Filters out** node_modules and hidden files automatically
-4. 📋 **Copies** structure in the format you pick from the submenu (JSON or Plain Text)
-
-### 🏗️ Create Folder Structure
-
-1. 📖 **Reads** input from the modern webview interface, with the same rules as the CLI
-2. ✅ **Validates** the structure and checks every name and existing path in the chosen folder
-3. ⚠️ **Asks** Replace or Skip when files already exist, listing them
-4. ✨ **Creates** everything, or nothing: a failure or Cancel undoes the whole run
-
-### 📄 Copy File Name
-
-1. 🖱️ **Right-click** any file in Explorer
-2. 📋 **Copies** the file name directly to clipboard
-
-### 📋 Copy Line Path
-
-1. ⚙️ **Reads your settings** to determine column and path mode
-2. 🛣️ **Builds a path string** (relative or absolute) and normalizes separators to `/`
-3. 🔢 **Appends** `:line` (and `:column` when enabled) using 1-based positions
-4. 📋 **Copies** the result to the clipboard for Quick Open compatibility
 
 <hr style="border: 2px solid black; width: 100%; " />
 
@@ -324,7 +297,7 @@ Directory structure:
 
 **📄 Copy File Name Not Working**
 
-- 📁 **Solution**: Make sure you've selected a valid local file (not a folder)
+- 📁 **Solution**: Make sure you've selected a file, not a folder
 
 <hr style="border: 2px solid black; width: 100%; " />
 

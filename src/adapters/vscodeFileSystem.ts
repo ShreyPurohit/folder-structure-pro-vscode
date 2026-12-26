@@ -11,7 +11,6 @@ import {
     type FolderStructureFileSystem,
 } from '@folder-structure-pro/core';
 
-const FOLDER_PATH_PREFIX = 'vscode-uri:v1:';
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*$/;
 
 const FILE_SYSTEM_ERROR_CODES: Record<string, FolderFileSystemErrorCode> = {
@@ -33,14 +32,17 @@ const FILE_SYSTEM_ERROR_CODES: Record<string, FolderFileSystemErrorCode> = {
 
 /**
  * Adapts the VS Code filesystem API without converting workspace URIs to local paths.
- * FolderPath is a versioned prefix plus the percent-encoded Uri.toString() value,
- * preserving scheme, authority, path, query and fragment. Provider metadata is
+ * FolderPath is the Uri.toString() value, which keeps the scheme, authority, path, query and
+ * fragment. Provider metadata is
  * provider-dependent; workspace.fs.stat is not equivalent to native lstat. A
  * provider may also reject URI query or fragment components for filesystem calls.
  */
 export class VSCodeFileSystemAdapter
     implements FolderStructureFileSystem, ExclusiveFileCreation, CreationRollback
 {
+    /** `useTrash: false` deletes the originals of replaced files for good. */
+    constructor(private readonly options: { useTrash: boolean } = { useTrash: true }) {}
+
     /**
      * Converts a VS Code URI at the extension boundary into the adapter's opaque path.
      */
@@ -86,24 +88,16 @@ export class VSCodeFileSystemAdapter
     }
 
     /**
-     * Accepts an already existing directory. The stat/create sequence is not atomic.
+     * Refuses anything that already exists. The stat/create sequence is not atomic.
      */
     async createDirectory(path: FolderPath): Promise<void> {
-        try {
-            const metadata = await this.lstat(path);
-            if (metadata.kind === 'directory' && metadata.symlink === 'not-a-symlink') {
-                return;
-            }
+        // VS Code accepts an existing folder without saying so, so this has to look first.
+        if (await this.exists(path)) {
             throw new FolderFileSystemError(
                 'ALREADY_EXISTS',
-                'A non-directory filesystem entry already exists at the target path.',
+                'An entry already exists at the target path.',
             );
-        } catch (error) {
-            if (!(error instanceof FolderFileSystemError) || error.code !== 'NOT_FOUND') {
-                throw error;
-            }
         }
-
         await this.withUri(path, (uri) => vscode.workspace.fs.createDirectory(uri));
     }
 
@@ -261,10 +255,33 @@ export class VSCodeFileSystemAdapter
         );
     }
 
+    /**
+     * Whether files in this folder can go to the trash. Only the local disk has one, but in a
+     * remote window `file` can also mean the remote disk. VS Code has no question for this. It
+     * refuses the trash before it looks for the file, though, so asking to delete a file that
+     * does not exist gives the answer.
+     */
+    async hasTrash(folder: FolderPath): Promise<boolean> {
+        const uri = this.deserializePath(folder);
+        if (uri.scheme !== 'file') {
+            return false;
+        }
+        const missing = this.siblingWithRandomName(vscode.Uri.joinPath(uri, 'file'), 'probe');
+        try {
+            await vscode.workspace.fs.delete(missing, { recursive: false, useTrash: true });
+            return true;
+        } catch (error) {
+            return this.normalizeError(error).code === 'NOT_FOUND';
+        }
+    }
+
     /** Moves the original of a replaced file to the trash, so it can still be recovered. */
     async discardBackup(backup: FolderPath): Promise<void> {
         await this.withUri(backup, (uri) =>
-            vscode.workspace.fs.delete(uri, { recursive: false, useTrash: true }),
+            vscode.workspace.fs.delete(uri, {
+                recursive: false,
+                useTrash: this.options.useTrash,
+            }),
         );
     }
 
@@ -332,6 +349,16 @@ export class VSCodeFileSystemAdapter
         return segments[segments.length - 1] ?? uri.path;
     }
 
+    parent(path: FolderPath): FolderPath | undefined {
+        const uri = this.deserializePath(path);
+        if (this.pathSegments(uri.path).length === 0) {
+            return undefined;
+        }
+        const parentPath = this.serializeUri(vscode.Uri.joinPath(uri, '..'));
+        // The parent of a Windows drive is the drive itself.
+        return parentPath === path ? undefined : parentPath;
+    }
+
     private async assertRegularFile(path: FolderPath, message: string): Promise<void> {
         const metadata = await this.lstat(path);
         if (metadata.kind !== 'file') {
@@ -377,32 +404,17 @@ export class VSCodeFileSystemAdapter
     }
 
     private serializeUri(uri: vscode.Uri): FolderPath {
-        try {
-            if (!URI_SCHEME_PATTERN.test(uri.scheme)) {
-                throw new Error('URI has no valid scheme.');
-            }
-            return `${FOLDER_PATH_PREFIX}${encodeURIComponent(uri.toString())}` as FolderPath;
-        } catch (error) {
-            throw new FolderFileSystemError('INVALID_PATH', 'Unable to encode VS Code URI.', {
-                cause: error,
-            });
+        if (!URI_SCHEME_PATTERN.test(uri.scheme)) {
+            throw new FolderFileSystemError('INVALID_PATH', 'The VS Code URI has no valid scheme.');
         }
+        return uri.toString() as FolderPath;
     }
 
     private deserializePath(path: FolderPath): vscode.Uri {
-        if (typeof path !== 'string' || !path.startsWith(FOLDER_PATH_PREFIX)) {
-            throw new FolderFileSystemError('INVALID_PATH', 'Malformed encoded folder path.');
-        }
-
         try {
-            const serializedUri = decodeURIComponent(path.slice(FOLDER_PATH_PREFIX.length));
-            const uri = vscode.Uri.parse(serializedUri, true);
-            if (!URI_SCHEME_PATTERN.test(uri.scheme) || uri.toString() !== serializedUri) {
-                throw new Error('URI serialization is not canonical.');
-            }
-            return uri;
+            return vscode.Uri.parse(path, true);
         } catch (error) {
-            throw new FolderFileSystemError('INVALID_PATH', 'Malformed encoded folder path.', {
+            throw new FolderFileSystemError('INVALID_PATH', 'Malformed folder path.', {
                 cause: error,
             });
         }

@@ -20,8 +20,6 @@ export const getExample = (formatChoice: string): string => {
 /** Small stroke icons, drawn inline so the webview needs no extra files. */
 export const ICONS = {
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     terminal: '<path d="M4 17l6-5-6-5M12 19h8"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
@@ -32,12 +30,133 @@ export const ICONS = {
 export const icon = (name: keyof typeof ICONS): string =>
     `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
 
-export const getStyles = (): string =>
-    `:root{--bg-primary:#0d0d0f;--bg-secondary:#1a1a1f;--bg-tertiary:#212127;--bg-elevated:#2a2a32;--lavender-400:#b08cc9;--lavender-500:#9966b3;--lavender-600:#8855a3;--lavender-700:#744691;--lavender-800:#5f3a7a;--lavender-900:#4d2f63;--text-primary:#e8e8f0;--text-secondary:#c4c4d6;--text-muted:#8e8ea6;--text-accent:#b08cc9;--success:#4ade80;--warning:#f5c451;--danger:#f87171;--success-soft:rgba(74,222,128,.12);--success-line:rgba(74,222,128,.45);--danger-soft:rgba(248,113,113,.10);--danger-line:rgba(248,113,113,.45);--warning-line:rgba(245,196,81,.45);--border-subtle:#33333d;--border-strong:#5a5a66;--border-accent:#6b5b95;--shadow-md:0 4px 6px -1px rgba(0,0,0,.4),0 2px 4px -2px rgba(0,0,0,.3);--shadow-xl:0 20px 25px -5px rgba(0,0,0,.6),0 8px 10px -6px rgba(0,0,0,.5);--code-bg:#1e1e24;--code-border:#3a3a42;--code-text:#d4d4d8;--header-text:#fff;--header-muted:rgba(255,255,255,.78);--chip-bg:rgba(255,255,255,.1);--strip-bg:#17171c;--mono:'SF Mono',Monaco,Consolas,'Liberation Mono','Courier New',monospace}[data-theme=light]{--bg-primary:#fdf6e3;--bg-secondary:#eee8d5;--bg-tertiary:#f5efe6;--bg-elevated:#fff;--lavender-500:#9b82ff;--lavender-600:#8b5cf6;--lavender-700:#7c3aed;--lavender-800:#6d28d9;--lavender-900:#5b21b6;--text-primary:#073642;--text-secondary:#586e75;--text-muted:#6c7f86;--text-accent:#7c3aed;--success:#15803d;--warning:#a16207;--danger:#b91c1c;--success-soft:rgba(21,128,61,.10);--success-line:rgba(21,128,61,.40);--danger-soft:rgba(185,28,28,.08);--danger-line:rgba(185,28,28,.40);--warning-line:rgba(161,98,7,.40);--border-subtle:#e2dccb;--border-strong:#93a1a1;--border-accent:#c4b5fd;--shadow-md:0 4px 6px -1px rgba(0,43,54,.08),0 2px 4px -2px rgba(0,43,54,.06);--shadow-xl:0 20px 25px -5px rgba(0,43,54,.1),0 8px 10px -6px rgba(0,43,54,.08);--code-bg:#fdf6e3;--code-border:#e2dccb;--code-text:#073642;--strip-bg:#f3edde}*,*::before,*::after{box-sizing:border-box}[hidden]{display:none!important}html{background:var(--bg-primary)}body{margin:0;padding:16px;font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,sans-serif;font-size:13px;line-height:1.5;color:var(--text-primary);background:linear-gradient(135deg,var(--bg-primary) 0%,var(--bg-secondary) 100%);min-height:100vh}.container{width:100%;max-width:1100px;margin:0 auto;min-width:0;background:var(--bg-elevated);border:1px solid var(--border-accent);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-xl)}.icon{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.mono{font-family:var(--mono)}button{font:inherit;color:inherit}:focus-visible{outline:2px solid var(--lavender-500);outline-offset:2px}header{min-width:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;padding:16px 20px;color:var(--header-text);background:linear-gradient(135deg,var(--lavender-800) 0%,var(--lavender-900) 60%,#2a1f3d 100%);border-bottom:1px solid var(--border-accent)}.title{margin:0;font-size:1.25rem;font-weight:700;letter-spacing:-.01em}.subtitle{margin:2px 0 0;font-size:12px;color:var(--header-muted)}.header-actions{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}.header-actions .btn{flex:none}.destination{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:5px 10px;border-radius:999px;background:var(--chip-bg);border:1px solid rgba(255,255,255,.2);font-size:12px}.destination-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;max-width:320px}.destination-label{white-space:nowrap;color:var(--header-muted)}.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:6px 14px;border-radius:8px;border:1px solid var(--border-strong);background:var(--bg-tertiary);color:var(--text-primary);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s ease,border-color .15s ease,opacity .15s ease}.btn:hover{border-color:var(--lavender-500);background:var(--bg-secondary)}.btn-ghost{background:transparent;border-color:transparent;color:var(--text-secondary)}.btn-ghost:hover{background:var(--bg-secondary);border-color:var(--border-subtle)}.btn-on-header{background:transparent;border-color:rgba(255,255,255,.25);color:var(--header-text)}.btn-on-header:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.45)}.btn-icon{padding:6px;min-width:34px}.btn-sm{min-height:28px;padding:3px 10px;font-size:12px}.btn-primary{background:linear-gradient(135deg,var(--lavender-600),var(--lavender-700));border-color:var(--lavender-500);color:#fff}.btn-primary:hover{background:linear-gradient(135deg,var(--lavender-500),var(--lavender-600))}.btn-primary:disabled,.btn-primary:disabled:hover{opacity:.5;cursor:not-allowed;background:linear-gradient(135deg,var(--lavender-600),var(--lavender-700))}.btn:disabled{cursor:default;opacity:.55}.btn-ghost:disabled:hover{background:transparent;border-color:transparent}.btn.done{border-color:var(--success);color:var(--success)}.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:10px 20px;background:var(--bg-secondary);border-bottom:1px solid var(--border-subtle)}.segmented{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden}.segmented button{border:0;background:transparent;padding:5px 14px;font-size:12px;font-weight:600;color:var(--text-secondary);cursor:pointer}.segmented button[aria-checked=true]{background:var(--lavender-700);color:#fff}.tip{margin-left:auto;color:var(--text-muted);font-size:12px}.content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:16px 20px;background:var(--bg-tertiary)}.pane{display:flex;flex-direction:column;gap:6px;min-width:0}.pane-label{min-height:22px;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-accent)}.code-box{width:100%;height:clamp(180px,48vh,420px);margin:0;padding:14px 16px;border:1px solid var(--code-border);border-radius:10px;background:var(--code-bg);color:var(--code-text);font-family:var(--mono);font-size:13px;line-height:1.6;overflow:auto}.editor{--digits:1;position:relative;border:1px solid var(--code-border);border-radius:10px;background:var(--code-bg);overflow:hidden;font-family:var(--mono);font-size:13px}.editor:focus-within{border-color:var(--lavender-500);box-shadow:0 0 0 1px var(--lavender-500)}.editor textarea{display:block;width:100%;height:clamp(180px,48vh,420px);margin:0;padding:14px 16px 14px calc(var(--digits)*1ch + 30px);border:0;outline:none;background:transparent;color:var(--code-text);font-family:var(--mono);font-size:13px;line-height:1.6;resize:vertical;white-space:pre;overflow:auto;overflow-wrap:normal}.editor textarea::placeholder{color:var(--text-muted)}.line-numbers{position:absolute;top:0;bottom:0;left:0;width:calc(var(--digits)*1ch + 18px);box-sizing:border-box;padding:14px 8px 40px 10px;border-right:1px solid var(--code-border);color:var(--text-muted);font-family:var(--mono);font-size:13px;line-height:1.6;text-align:right;white-space:pre;overflow:hidden;user-select:none;opacity:.75}.output{white-space:pre}.output.placeholder{color:var(--text-muted);white-space:normal;font-family:inherit}.problems{list-style:none;margin:0;padding:10px;display:flex;flex-direction:column;gap:6px;white-space:normal;font-family:inherit}.problems li{display:flex;flex-wrap:wrap;gap:4px 10px;padding:6px 10px;border-left:3px solid var(--danger);border-radius:4px;background:var(--danger-soft)}.problems .line-no{font-family:var(--mono);font-weight:700}.problems .line-text{font-family:var(--mono);overflow-wrap:anywhere}.badge{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;border:1px solid var(--border-strong);font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--text-secondary)}.badge.valid{color:var(--success);border-color:var(--success-line);background:var(--success-soft)}.badge.invalid{color:var(--danger);border-color:var(--danger-line);background:var(--danger-soft)}.badge.checking{color:var(--warning);border-color:var(--warning-line)}footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:12px 20px;background:var(--bg-secondary);border-top:1px solid var(--border-accent)}.summary{display:flex;align-items:flex-start;gap:8px;min-width:0;flex:1 1 320px;color:var(--text-secondary)}.summary b{color:var(--text-primary)}.dot{width:8px;height:8px;margin-top:6px;border-radius:50%;flex:none;background:var(--text-muted)}.summary.valid .dot{background:var(--success)}.summary.invalid .dot{background:var(--danger)}.summary.checking .dot{background:var(--warning)}.actions{display:flex;flex-wrap:wrap;gap:8px}.cli-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 20px;background:var(--strip-bg);border-top:1px solid var(--border-subtle)}.cli-strip>.icon{color:var(--text-accent)}.cli-text{flex:1 1 260px;min-width:0;color:var(--text-muted)}.cli-text b{color:var(--text-primary)}.cli-command{display:inline-flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:4px 4px 4px 12px;border:1px solid var(--code-border);border-radius:8px;background:var(--code-bg);color:var(--code-text);font-family:var(--mono);font-size:12.5px}.cli-command code{min-width:0;font-family:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cli-command .prompt{color:var(--success);margin-right:6px;user-select:none}.cli-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0;max-width:100%}.cli-links{display:flex;gap:4px}@media(max-width:900px){.tip{display:none}.destination-path{max-width:200px}}@media (max-width:720px){body{padding:8px}.content{grid-template-columns:minmax(0,1fr)}.code-box,.editor textarea{height:clamp(150px,32vh,300px)}header,.toolbar,.content,footer,.cli-strip{padding-left:14px;padding-right:14px}.header-actions{width:100%}.destination{flex:1 1 auto}.destination-path{max-width:none}}@media (max-width:480px){.title{font-size:1.1rem}.subtitle,.destination-label{display:none}.actions{width:100%}.actions .btn{flex:1 1 auto}.cli-actions,.cli-command{width:100%}.cli-command{justify-content:space-between}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
+/**
+ * Every colour comes from the user's VS Code theme. Some are missing in some themes: only
+ * high-contrast themes define the contrast borders, and they leave out many backgrounds. Those
+ * have a fallback here. `color-mix()` is not an option, because VS Code 1.74 cannot read it.
+ */
+export const getStyles = (): string => `
+:root {
+    --text: var(--vscode-foreground);
+    --muted: var(--vscode-descriptionForeground);
+    --line: var(--vscode-contrastBorder, var(--vscode-panel-border, rgba(128,128,128,.35)));
+    --control-line: var(--vscode-contrastBorder, var(--vscode-input-border, rgba(128,128,128,.35)));
+    --button-line: var(--vscode-contrastBorder, var(--vscode-button-border, transparent));
+    --good: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground));
+    --bad: var(--vscode-errorForeground);
+    --mono: var(--vscode-editor-font-family, monospace);
+    --code-size: var(--vscode-editor-font-size, 13px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+    margin: 0;
+    padding: 16px 20px;
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size, 13px);
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--vscode-editor-background);
+}
+button { font: inherit; }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.container { max-width: 1100px; margin: 0 auto; }
+.icon { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.mono { font-family: var(--mono); }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.title { margin: 0; font-size: 1.4em; font-weight: 600; }
+.subtitle { margin: 2px 0 0; color: var(--muted); }
+.header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.header-actions .btn { flex: none; }
+.destination { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.destination-label { white-space: nowrap; color: var(--muted); }
+.destination-path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 4px 12px; border: 1px solid var(--button-line); border-radius: 2px; background: var(--vscode-button-secondaryBackground, transparent); color: var(--vscode-button-secondaryForeground, var(--text)); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: var(--vscode-button-secondaryHoverBackground, transparent); }
+.btn-sm { min-height: 26px; padding: 2px 10px; }
+.btn-ghost { background: transparent; color: var(--text); }
+.btn-ghost:hover { background: var(--vscode-toolbar-hoverBackground, transparent); }
+.btn-primary { background: var(--vscode-button-background, transparent); color: var(--vscode-button-foreground); }
+.btn-primary:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background, transparent)); }
+.btn:not(:disabled):hover { outline: 1px dashed var(--vscode-contrastActiveBorder, transparent); outline-offset: 1px; }
+.btn:not(:disabled):focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 0; }
+.segmented { display: inline-flex; border: 1px solid var(--control-line); border-radius: 2px; }
+.segmented label { position: relative; cursor: pointer; }
+.segmented input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span { display: block; padding: 2px 12px; }
+.segmented input:checked + span { background: var(--vscode-button-background, transparent); color: var(--vscode-button-foreground); outline: 2px solid var(--vscode-contrastActiveBorder, transparent); outline-offset: -3px; }
+.segmented input:focus-visible + span { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.tip { margin-left: auto; color: var(--muted); }
+
+.content { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+.pane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pane-label { min-height: 24px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.code-box, .editor { border: 1px solid var(--control-line); border-radius: 2px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-family: var(--mono); font-size: var(--code-size); }
+.code-box, .editor textarea { width: 100%; height: clamp(180px,48vh,420px); margin: 0; line-height: 1.6; overflow: auto; }
+.code-box { padding: 10px 12px; }
+.editor { --digits: 1; position: relative; overflow: hidden; }
+.editor:focus-within { border-color: var(--vscode-focusBorder); }
+.editor textarea { display: block; padding: 10px 12px 10px calc(var(--digits)*1ch + 30px); border: 0; outline: none; background: transparent; color: inherit; font: inherit; line-height: 1.6; resize: vertical; white-space: pre; overflow-wrap: normal; }
+.editor textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
+.line-numbers { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--digits)*1ch + 18px); padding: 10px 8px 40px 10px; border-right: 1px solid var(--line); color: var(--vscode-editorLineNumber-foreground); line-height: 1.6; text-align: right; white-space: pre; overflow: hidden; user-select: none; }
+.output { white-space: pre; }
+.output.placeholder { color: var(--muted); white-space: normal; overflow-wrap: anywhere; font-family: inherit; font-size: inherit; }
+.output.placeholder.error { color: var(--text); }
+.problems { list-style: none; display: flex; flex-direction: column; gap: 6px; font-family: inherit; font-size: inherit; }
+.problems li { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 4px 10px; border: 1px solid var(--vscode-inputValidation-errorBorder, var(--bad)); border-radius: 2px; background: var(--vscode-inputValidation-errorBackground, transparent); color: var(--vscode-inputValidation-errorForeground, var(--text)); }
+.problems .line-no { font-weight: 600; }
+.problems .line-text { font-family: var(--mono); overflow-wrap: anywhere; }
+.badge { padding: 0 8px; border: 1px solid; border-radius: 10px; font-size: .9em; font-weight: 400; color: var(--muted); }
+.badge.valid { color: var(--good); }
+.badge.invalid { color: var(--text); border-color: var(--bad); }
+
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 0; }
+.summary { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1 1 320px; color: var(--muted); }
+.summary b { color: var(--text); }
+#summaryText { min-width: 0; overflow-wrap: anywhere; }
+.dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; flex: none; background: var(--muted); }
+.summary.valid .dot { background: var(--good); }
+.summary.invalid .dot { background: var(--bad); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.cli-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.cli-text { flex: 1 1 260px; min-width: 0; color: var(--muted); }
+.cli-text b { color: var(--text); }
+.cli-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.cli-command { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.cli-command code { min-width: 0; font-family: var(--mono); font-size: var(--code-size); color: var(--text); background: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cli-command .prompt { margin-right: 6px; color: var(--muted); user-select: none; }
+
+@media (max-width:900px) {
+    .tip { display: none; }
+    .destination-path { max-width: 200px; }
+}
+@media (max-width:720px) {
+    body { padding: 10px; }
+    .content { grid-template-columns: minmax(0,1fr); }
+    .code-box, .editor textarea { height: clamp(150px,32vh,300px); }
+    .header-actions { width: 100%; }
+    .destination { flex: 1 1 auto; }
+    .destination-path { max-width: none; }
+}
+@media (max-width:480px) {
+    .subtitle, .destination-label { display: none; }
+    .actions, .cli-actions, .cli-command { width: 100%; }
+    .actions .btn { flex: 1 1 auto; }
+    .cli-command { justify-content: space-between; }
+}
+`;
 
 /**
  * The webview script. Plain JavaScript with no template literals, so nothing here needs
- * escaping; values from the extension are inserted with JSON.stringify.
+ * escaping; values from the extension are inserted with JSON.stringify. The format comes from a
+ * setting that a repository can fill with anything, so "<" is escaped too: otherwise a value
+ * containing "</script>" would end this script and start its own.
  */
 export const getScripts = (formatChoice: string): string => {
     const examples = JSON.stringify({
@@ -47,17 +166,17 @@ export const getScripts = (formatChoice: string): string => {
     return `<script>(function(){
 var vscode = acquireVsCodeApi();
 var examples = ${examples};
-var format = ${JSON.stringify(formatChoice)};
+var format = ${JSON.stringify(formatChoice).replace(/</g, '\\u003c')};
 var destinationName = '';
 var $ = function(id){ return document.getElementById(id); };
 var textarea = $('folderStructure'), preview = $('preview'), problems = $('problems'),
     status = $('status'), summary = $('summary'), summaryText = $('summaryText'),
     submitBtn = $('submitBtn'), submitLabel = $('submitLabel'), copyBtn = $('copyBtn'),
-    clearBtn = $('clearBtn'), exampleBtn = $('exampleBtn'), themeBtn = $('themeBtn'),
+    clearBtn = $('clearBtn'), exampleBtn = $('exampleBtn'),
     destinationPath = $('destinationPath'), changeBtn = $('changeDestinationBtn'),
     copyCommandBtn = $('copyCommandBtn'), learnMoreBtn = $('learnMoreBtn'),
-    formatButtons = document.querySelectorAll ? document.querySelectorAll('[data-format]') : [];
-var lastTree = '';
+    formatInputs = document.querySelectorAll('input[name="format"]');
+var lastTree = '', creating = false;
 var lineNumbers = $('lineNumbers'), editor = lineNumbers.parentNode, lineCount = 0;
 
 function updateLineNumbers(){
@@ -76,6 +195,7 @@ function plural(count, one, many){ return count + ' ' + (count === 1 ? one : man
 function setText(node, text){ if (node) { node.textContent = text; } }
 
 function setCanSubmit(canSubmit, items){
+    if (creating) { submitBtn.disabled = true; setText(submitLabel, 'Creating…'); return; }
     submitBtn.disabled = !canSubmit;
     submitBtn.title = canSubmit ? 'Create this structure (Ctrl+Enter)' : 'Enter a valid structure first';
     setText(submitLabel, canSubmit && items ? 'Create ' + plural(items, 'item', 'items') : 'Create');
@@ -144,6 +264,7 @@ function onValidation(message){
     } else {
         setBadge('invalid', 'Invalid');
         showPlaceholder(message.errorMessage || 'This structure cannot be read.');
+        preview.className += ' error';
         setSummary('invalid', escapeHtml(message.errorMessage || 'This structure cannot be read.'));
     }
 }
@@ -157,31 +278,10 @@ function flash(button, text){
 }
 function setFormat(next){
     format = next;
-    for (var i = 0; i < formatButtons.length; i++) {
-        formatButtons[i].setAttribute('aria-checked', formatButtons[i].getAttribute('data-format') === next ? 'true' : 'false');
-    }
     textarea.placeholder = next === 'JSON Format'
         ? 'Paste JSON here…'
         : 'Paste a folder tree here…';
     requestValidation();
-}
-function setTheme(mode){
-    if (mode === 'light') { document.documentElement.setAttribute('data-theme', 'light'); }
-    else { document.documentElement.removeAttribute('data-theme'); }
-    var next = mode === 'light' ? 'dark' : 'light';
-    themeBtn.setAttribute('aria-label', 'Switch to ' + next + ' theme');
-    themeBtn.title = 'Switch to ' + next + ' theme';
-    $('themeIconDark').style.display = mode === 'light' ? '' : 'none';
-    $('themeIconLight').style.display = mode === 'light' ? 'none' : '';
-}
-function luminance(color){
-    var value = (color || '').trim(), r = 30, g = 30, b = 30, match;
-    if (value.charAt(0) === '#') {
-        var hex = value.slice(1); if (hex.length === 3) { hex = hex.replace(/(.)/g, '$1$1'); }
-        var number = parseInt(hex.slice(0, 6), 16); if (!isNaN(number)) { r = number >> 16 & 255; g = number >> 8 & 255; b = number & 255; }
-    } else if ((match = value.match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)/i))) { r = +match[1]; g = +match[2]; b = +match[3]; }
-    var channel = function(v){ v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
 textarea.addEventListener('input', scheduleValidation);
@@ -191,6 +291,7 @@ textarea.addEventListener('keydown', function(event){
 });
 submitBtn.addEventListener('click', function(){
     if (submitBtn.disabled || !textarea.value.trim()) { return; }
+    creating = true; setCanSubmit(false);
     vscode.postMessage({ command: 'submit', text: textarea.value, format: format });
 });
 copyBtn.addEventListener('click', function(){
@@ -203,16 +304,14 @@ exampleBtn.addEventListener('click', function(){ textarea.value = examples[forma
 changeBtn.addEventListener('click', function(){ vscode.postMessage({ command: 'changeDestination' }); });
 copyCommandBtn.addEventListener('click', function(){ vscode.postMessage({ command: 'copyCommand' }); flash(copyCommandBtn, 'Copied'); });
 learnMoreBtn.addEventListener('click', function(){ vscode.postMessage({ command: 'learnMore' }); });
-themeBtn.addEventListener('click', function(){
-    setTheme(document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
-});
-for (var i = 0; i < formatButtons.length; i++) {
-    formatButtons[i].addEventListener('click', function(){ setFormat(this.getAttribute('data-format')); });
+for (var i = 0; i < formatInputs.length; i++) {
+    formatInputs[i].addEventListener('change', function(){ setFormat(this.value); });
 }
 
 window.addEventListener('message', function(event){
     var message = event.data || {};
     if (message.command === 'validationResult') { onValidation(message); }
+    if (message.command === 'submitFinished') { creating = false; requestValidation(); }
     if (message.command === 'destination') {
         destinationName = message.name || '';
         setText($('destinationPathText') || destinationPath, message.path || '');
@@ -222,7 +321,6 @@ window.addEventListener('message', function(event){
 });
 
 destinationName = destinationPath ? destinationPath.getAttribute('data-name') || '' : '';
-setTheme(luminance(getComputedStyle(document.documentElement).getPropertyValue('--vscode-editor-background')) < 0.5 ? 'dark' : 'light');
 setFormat(format);
 setTimeout(function(){ textarea.focus(); }, 100);
 })();</script>`;

@@ -7,6 +7,7 @@ import {
     describeEditor,
     EditorUnavailableError,
     resolveEditor,
+    runEditor,
     splitCommand,
     withUtf8Locale,
     type EditorEnvironment,
@@ -186,5 +187,77 @@ describe('withUtf8Locale', () => {
     it('does nothing on Windows', () => {
         const env = { LANG: 'C' };
         expect(withUtf8Locale(env, 'win32', () => 'ANSI_X3.4-1968')).toBe(env);
+    });
+});
+
+describe.runIf(process.platform === 'win32')('runEditor on Windows', () => {
+    const args = [
+        '--wait',
+        'a b',
+        'a&b',
+        '50%',
+        '%PATH%',
+        '(x)',
+        '^',
+        '!x!',
+        '& echo INJECTED',
+        'C:\\dir\\',
+    ];
+
+    function setUp(): { directory: string; output: string; env: NodeJS.ProcessEnv } {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'fsp editor & (x) '));
+        const output = path.join(directory, 'args.json');
+        const script = path.join(directory, 'save.cjs');
+        fs.writeFileSync(
+            script,
+            "require('fs').writeFileSync(process.env.FSP_OUT, JSON.stringify(process.argv.slice(2)))",
+        );
+        // Like VS Code: "code" is a shell script that Windows cannot run, next to "code.cmd".
+        fs.writeFileSync(path.join(directory, 'fakecode'), '#!/bin/sh\n');
+        fs.writeFileSync(
+            path.join(directory, 'fakecode.cmd'),
+            `@echo off\r\n"${process.execPath}" "%~dp0save.cjs" %*\r\nexit /b %errorlevel%\r\n`,
+        );
+        fs.writeFileSync(path.join(directory, 'fails.bat'), '@exit /b 3\r\n');
+        const env = {
+            ...process.env,
+            PATH: `${directory};${process.env.PATH}`,
+            FSP_OUT: output,
+        };
+        return { directory, output, env };
+    }
+
+    it('starts .cmd and .bat editors, by name or path, with every argument intact', () => {
+        const { directory, output, env } = setUp();
+        try {
+            for (const command of ['fakecode', 'fakecode.cmd', path.join(directory, 'fakecode')]) {
+                fs.rmSync(output, { force: true });
+                expect(runEditor(command, args, env, 'win32')).toMatchObject({ status: 0 });
+                expect(JSON.parse(fs.readFileSync(output, 'utf8'))).toEqual(args);
+            }
+            expect(runEditor('fails', [], env, 'win32').status).toBe(3);
+
+            // A batch file reads its arguments again, so a quote could end one early.
+            fs.rmSync(output, { force: true });
+            for (const unsafe of ['a"b', 'x" & echo INJECTED', 'a\nb']) {
+                expect(() => runEditor('fakecode', [unsafe], env, 'win32')).toThrow(
+                    EditorUnavailableError,
+                );
+            }
+            expect(fs.existsSync(output)).toBe(false);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
+    });
+
+    it('still starts ordinary programs directly', () => {
+        const { directory, output, env } = setUp();
+        try {
+            const script = path.join(directory, 'save.cjs');
+            expect(runEditor(process.execPath, [script, ...args], env, 'win32').status).toBe(0);
+            expect(JSON.parse(fs.readFileSync(output, 'utf8'))).toEqual(args);
+        } finally {
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
     });
 });

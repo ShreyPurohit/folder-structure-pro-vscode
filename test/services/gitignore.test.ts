@@ -10,8 +10,9 @@ describe('GitignoreService', () => {
 
     it('reads default traversal filters from configuration', () => {
         expect(GitignoreService.getTraversalOptions()).toEqual({
-            ignorePatterns: ['node_modules', '.*'],
+            ignorePatterns: ['node_modules', '.*', '.git'],
             respectGitignore: true,
+            includeHidden: true,
         });
     });
 
@@ -27,8 +28,9 @@ describe('GitignoreService', () => {
         });
 
         expect(GitignoreService.getTraversalOptions()).toEqual({
-            ignorePatterns: ['dist'],
+            ignorePatterns: ['dist', '.git'],
             respectGitignore: false,
+            includeHidden: true,
         });
     });
 
@@ -38,8 +40,9 @@ describe('GitignoreService', () => {
         });
 
         expect(GitignoreService.getTraversalOptions()).toEqual({
-            ignorePatterns: ['node_modules', '.*'],
+            ignorePatterns: ['node_modules', '.*', '.git'],
             respectGitignore: true,
+            includeHidden: true,
         });
     });
 });

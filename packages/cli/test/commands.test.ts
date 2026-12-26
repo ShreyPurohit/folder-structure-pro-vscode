@@ -53,10 +53,6 @@ async function runCommand(
 
 const SUCCESS_FOOTER = formatSuccessFooter();
 
-function expectFooterOnce(text: string): void {
-    expect(text.split(SUCCESS_FOOTER)).toHaveLength(2);
-}
-
 function expectNoFooter(text: string): void {
     expect(text).not.toContain(SUCCESS_FOOTER);
 }
@@ -80,7 +76,7 @@ describe('direct CLI commands', () => {
         expect(clipboard.write).not.toHaveBeenCalledWith(expect.stringContaining('visible.ts'));
         expect(result.stdout).toBe('');
         expect(result.stderr).toContain('Copied 1 entry to the clipboard.');
-        expectFooterOnce(result.stderr);
+        expectNoFooter(result.stderr);
 
         const failure = new Error('Clipboard unavailable');
         const failed = await runCommand(['copy'], cwd, {
@@ -127,7 +123,7 @@ describe('direct CLI commands', () => {
         expect(result.stdout).toContain('hello.txt');
         expect(result.stdout.endsWith('\n')).toBe(true);
         expectNoFooter(result.stdout);
-        expectFooterOnce(result.stderr);
+        expectNoFooter(result.stderr);
     });
 
     it('requires --force before replacing an exported file', async () => {
@@ -147,7 +143,7 @@ describe('direct CLI commands', () => {
         await expect(fs.readFile(outputPath, 'utf8')).resolves.toContain('hello.txt');
         expect(replaced.stdout).toBe('');
         expect(replaced.stderr).toContain('Exported');
-        expectFooterOnce(replaced.stderr);
+        expectNoFooter(replaced.stderr);
     });
 
     it('creates a JSON structure with explicit confirmation and destination', async () => {
@@ -168,7 +164,7 @@ describe('direct CLI commands', () => {
         );
         expect(result.stdout).toBe('');
         expect(result.stderr).toContain('Created 1 directory and 1 file');
-        expectFooterOnce(result.stderr);
+        expectNoFooter(result.stderr);
     });
 
     it('defaults creation conflicts to fail, while skip preserves and replace requires explicit approval', async () => {
@@ -218,7 +214,7 @@ describe('direct CLI commands', () => {
             '',
         );
         expect(skipped.stderr).toContain('skipped 1 file');
-        expectFooterOnce(skipped.stderr);
+        expectNoFooter(skipped.stderr);
 
         await fs.writeFile(path.join(destination, 'app', 'existing.txt'), 'replace me');
         const replaced = await runCommand(
@@ -239,16 +235,86 @@ describe('direct CLI commands', () => {
         await expect(
             fs.readFile(path.join(destination, 'app', 'existing.txt'), 'utf8'),
         ).resolves.toBe('');
-        expectFooterOnce(replaced.stderr);
+        expectNoFooter(replaced.stderr);
 
-        const missingConfirmation = await runCommand(
-            ['create', input, '--format', 'text', '--to', destination, '--on-conflict', 'replace'],
-            cwd,
-        );
-        expect(missingConfirmation.exitCode).toBe(2);
-        expect(missingConfirmation.stderr).toContain('requires --yes');
-        expectNoFooter(missingConfirmation.stderr);
+        // --yes changes nothing: existing files are still protected by --on-conflict alone.
+        await fs.writeFile(path.join(destination, 'app', 'existing.txt'), 'keep');
+        const withoutYes = ['create', input, '--to', destination];
+        const refused = await runCommand(withoutYes, cwd);
+        expect(refused.exitCode).toBe(1);
+        expect(refused.stderr).toContain('No changes were made');
+        await expect(
+            fs.readFile(path.join(destination, 'app', 'existing.txt'), 'utf8'),
+        ).resolves.toBe('keep');
+
+        const allowed = await runCommand([...withoutYes, '--on-conflict', 'replace'], cwd);
+        expect(allowed.exitCode).toBe(0);
+        await expect(
+            fs.readFile(path.join(destination, 'app', 'existing.txt'), 'utf8'),
+        ).resolves.toBe('');
     });
+
+    it('counts files, not groups of files with the same base name', async () => {
+        const cwd = await createTemporaryDirectory();
+        for (const name of ['a.js', 'a.ts', 'a.css', 'b.md']) {
+            await fs.writeFile(path.join(cwd, name), '');
+        }
+        await fs.mkdir(path.join(cwd, 'empty'));
+
+        const result = await runCommand(['copy'], cwd);
+        expect(result.stderr).toContain('Copied 5 entries');
+    });
+
+    it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+        'undoes everything on %s, also when it is sent again meanwhile',
+        async (signal) => {
+            const cwd = await createTemporaryDirectory();
+            const input = path.join(cwd, 'structure.json');
+            const destination = path.join(cwd, 'target');
+            await fs.mkdir(destination);
+            await fs.writeFile(input, '{"one":{},"two":{},"three":{}}');
+            const before = process.listeners(signal);
+            // Only what the CLI added: the test runner may listen too.
+            const send = (): number => {
+                const added = process.listeners(signal).filter((l) => !before.includes(l));
+                added.forEach((listener) => listener(signal));
+                return added.length;
+            };
+            const handled: number[] = [];
+            class InterruptedFileSystem extends NodeFileSystemAdapter {
+                override async createDirectory(
+                    ...args: Parameters<NodeFileSystemAdapter['createDirectory']>
+                ) {
+                    await super.createDirectory(...args);
+                    if (String(args[0]).includes('two')) {
+                        handled.push(send());
+                    }
+                }
+                override async removeEmptyDirectory(
+                    ...args: Parameters<NodeFileSystemAdapter['removeEmptyDirectory']>
+                ) {
+                    handled.push(send());
+                    await super.removeEmptyDirectory(...args);
+                }
+            }
+            const stderr: string[] = [];
+            const exitCode = await runExecutable({
+                argv: ['create', input, '--to', destination],
+                stderr: (text) => void stderr.push(text),
+                dependencies: {
+                    fileSystem: new InterruptedFileSystem(),
+                    clipboard: { write: vi.fn() },
+                    cwd,
+                },
+            });
+
+            expect(exitCode).toBe(1);
+            expect(stderr.join('')).toContain('Creation was interrupted.');
+            expect(handled).toEqual([1, 1, 1]);
+            await expect(fs.readdir(destination)).resolves.toEqual([]);
+            expect(process.listeners(signal)).toEqual(before);
+        },
+    );
 
     it('rejects invalid input and destinations before creating anything', async () => {
         const cwd = await createTemporaryDirectory();
@@ -275,7 +341,9 @@ describe('direct CLI commands', () => {
             cwd,
         );
         expect(invalidDestination.exitCode).toBe(1);
-        expect(invalidDestination.stderr).toContain('NOT_FOUND');
+        expect(invalidDestination.stderr).toBe(
+            `Folder not found: ${path.join(cwd, 'missing')}. Create it first.\n`,
+        );
         expectNoFooter(invalidDestination.stderr);
         await expect(fs.stat(path.join(cwd, 'missing'))).rejects.toMatchObject({
             code: 'ENOENT',
@@ -304,7 +372,7 @@ describe('direct CLI commands', () => {
                 '',
             );
             await expect(fs.readFile(path.join(target, 'app', 'README'), 'utf8')).resolves.toBe('');
-            expectFooterOnce(result.stderr);
+            expectNoFooter(result.stderr);
         });
 
         it('detects JSON, with comments, and keeps the root folder of text without a heading', async () => {

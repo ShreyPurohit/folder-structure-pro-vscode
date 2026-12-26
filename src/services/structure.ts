@@ -1,4 +1,3 @@
-import * as path from 'path';
 import * as vscode from 'vscode';
 import {
     executeStructureCreation,
@@ -20,11 +19,11 @@ import { VSCodeFileSystemAdapter } from '../adapters/vscodeFileSystem';
 export class StructureService {
     static async getStructure(dirUri: vscode.Uri): Promise<FolderStructure> {
         const fileSystem = new VSCodeFileSystemAdapter();
-        return traverseFolderStructure(
-            fileSystem,
-            fileSystem.toFolderPath(dirUri),
-            GitignoreService.getTraversalOptions(),
-        );
+        const workspaceFolder = vscode.workspace.getWorkspaceFolder(dirUri);
+        return traverseFolderStructure(fileSystem, fileSystem.toFolderPath(dirUri), {
+            ...GitignoreService.getTraversalOptions(),
+            workspaceRoot: workspaceFolder && fileSystem.toFolderPath(workspaceFolder.uri),
+        });
     }
 
     static formatStructure(structure: FolderStructure, format: OutputFormat): string {
@@ -42,10 +41,6 @@ export class StructureService {
     static readStructure(text: string, format: OutputFormat): StructureInputResult {
         return parseStructureInput(text, {
             format: format === 'JSON Format' ? 'json' : 'text',
-            parserOptions: {
-                getFileType: (name) => this.fileTypeFor(name),
-                getBaseName: (name) => this.baseNameFor(name),
-            },
         });
     }
 
@@ -58,28 +53,23 @@ export class StructureService {
         return planStructureCreation(fileSystem, fileSystem.toFolderPath(destination), structure);
     }
 
-    /** Creates the planned structure, all or nothing. */
+    static async hasTrash(folder: vscode.Uri): Promise<boolean> {
+        const fileSystem = new VSCodeFileSystemAdapter();
+        return fileSystem.hasTrash(fileSystem.toFolderPath(folder));
+    }
+
+    /**
+     * Creates the planned structure, all or nothing. Without `useTrash`, the old versions of
+     * replaced files are deleted for good.
+     */
     static async executeCreation(
         plan: StructureCreationPlan,
         conflictResolution: CreationConflictResolution,
         signal?: CreationAbortSignal,
+        useTrash = true,
     ): Promise<StructureCreationResult> {
-        return executeStructureCreation(new VSCodeFileSystemAdapter(), plan, conflictResolution, {
-            signal,
-        });
-    }
-
-    static fileTypeFor(name: string): string {
-        const extension = path.extname(name);
-        if (!extension) {
-            return 'file';
-        }
-        return extension.replace(/^\./, '') || 'file';
-    }
-
-    static baseNameFor(name: string): string {
-        const extension = path.extname(name);
-        return extension ? name.slice(0, -extension.length) : name;
+        const fileSystem = new VSCodeFileSystemAdapter({ useTrash });
+        return executeStructureCreation(fileSystem, plan, conflictResolution, { signal });
     }
 }
 

@@ -100,10 +100,12 @@ describe('VSCodeFileSystemAdapter', () => {
         expect(mockFsWriteFile).toHaveBeenCalledWith(uri, new TextEncoder().encode('updated'));
     });
 
-    it('accepts existing directories and creates missing directories', async () => {
+    it('creates missing directories and refuses existing ones', async () => {
         const existing = vscode.Uri.file('/workspace/existing');
         mockFsStat.mockResolvedValueOnce({ type: vscode.FileType.Directory });
-        await adapter.createDirectory(adapter.toFolderPath(existing));
+        await expect(adapter.createDirectory(adapter.toFolderPath(existing))).rejects.toMatchObject(
+            { code: 'ALREADY_EXISTS' },
+        );
         expect(mockFsCreateDirectory).not.toHaveBeenCalled();
 
         const missing = vscode.Uri.file('/workspace/new');
@@ -169,7 +171,7 @@ describe('VSCodeFileSystemAdapter', () => {
         await expect(adapter.lstat('not-an-encoded-path' as FolderPath)).rejects.toMatchObject({
             code: 'INVALID_PATH',
         });
-        await expect(adapter.lstat('vscode-uri:v1:%' as FolderPath)).rejects.toBeInstanceOf(
+        await expect(adapter.lstat('/not/a/uri' as FolderPath)).rejects.toBeInstanceOf(
             FolderFileSystemError,
         );
     });
@@ -199,16 +201,6 @@ describe('VSCodeFileSystemAdapter', () => {
         expect(() => adapter.toFolderPath(invalidUri)).toThrow(
             expect.objectContaining({ code: 'INVALID_PATH' }),
         );
-    });
-
-    it('rejects non-canonical serialized URIs', async () => {
-        const nonCanonicalPath =
-            `vscode-uri:v1:${encodeURIComponent('file:/workspace')}` as FolderPath;
-
-        await expect(adapter.lstat(nonCanonicalPath)).rejects.toMatchObject({
-            code: 'INVALID_PATH',
-            message: 'Malformed encoded folder path.',
-        });
     });
 
     it('preserves filesystem errors thrown while joining a child path', () => {

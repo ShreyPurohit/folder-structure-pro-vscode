@@ -239,6 +239,20 @@ describe('VSCodeFileSystemAdapter creation and undo', () => {
         });
     });
 
+    it('knows whether a folder has a trash', async () => {
+        installMemoryWorkspaceFs({ '/w/a.txt': 'old' });
+        await expect(adapter.hasTrash(at('/w'))).resolves.toBe(true);
+
+        // The disk of a remote computer, seen from an extension that runs there.
+        mockFsDelete.mockRejectedValueOnce(new Error('provider does not support it'));
+        await expect(adapter.hasTrash(at('/w'))).resolves.toBe(false);
+
+        mockFsDelete.mockClear();
+        const remote = vscode.Uri.from({ scheme: 'vscode-remote', authority: 'wsl', path: '/w' });
+        await expect(adapter.hasTrash(adapter.toFolderPath(remote))).resolves.toBe(false);
+        expect(mockFsDelete).not.toHaveBeenCalled();
+    });
+
     it('reports backup-copy and partial-backup cleanup failures', async () => {
         installMemoryWorkspaceFs({ '/w/a.txt': 'old' });
 

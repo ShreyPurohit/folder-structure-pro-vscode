@@ -1,5 +1,38 @@
 # Change Log
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- `--version` and `-v` show the version.
+- `--exclude` accepts several patterns separated by commas, for example `--exclude dist,coverage`. A pattern can therefore no longer contain a comma.
+
+### Changed
+
+- `create` no longer needs `--yes`, which is still accepted. Existing files are still only replaced with `--on-conflict replace`.
+- The interactive menu offers the default scan options as one question instead of four. Answer **No** to choose each of them.
+- A first line such as `my-app/`, without a tree connector, now becomes the root folder. Before, it was skipped and its contents were created directly in the destination. Remove the line to get the old behavior.
+- The closing thank-you message appears only in interactive mode, not after `copy`, `export` and `create`.
+- Creating large structures is faster, because each path is checked less often.
+
+### Fixed
+
+- Editors that are batch files on Windows, such as `EDITOR="code --wait"`, start.
+- Closing a pipe early, as in `export . --output - | head`, no longer prints an error.
+- The number of copied or exported entries counts every file. Before, `a.js` and `a.ts` counted as one.
+- Pressing `Ctrl+C` again while `create` undoes its work no longer stops it halfway. Closing the terminal or ending the process also undoes the run where the system allows it.
+- Scanning a whole Windows drive names the root folder after it, such as `C:`, instead of leaving the name empty.
+- `create` explains what to do when the destination folder does not exist.
+- `create` reads the output of `tree` from Linux, macOS and Windows (`tree /F` copied from the terminal, or `tree /F /A` when piped).
+- Lines that cannot be read always stop `create`. Before, a line without a tree connector was left out without a message, so files could be missing.
+- Files whose names end in `.file` or a dot are copied with their full name. Names ending in a dot are refused by `create`, because Windows does not allow them; before, the dot was removed without a message.
+- Comments at the start of a line are accepted in JSON, also above the first `{`.
+- `copy` and `export` follow the `.gitignore` files above the scanned folder, up to the root of its Git repository. Before, only the scanned folder's own file was read.
+- A `!` rule in `.gitignore` no longer brings back `node_modules` or anything given to `--exclude`.
+- A linked folder (symbolic link or Windows junction) can be scanned. Links inside it are still not followed.
+- If a replaced file cannot be restored after a failure, the message says where its original contents are.
+- A folder that something else creates while `create` is running is never removed when the run is undone.
+
 ## [0.2.0] - 2026-11-24
 
 ### Added

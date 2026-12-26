@@ -77,9 +77,19 @@ describe('copyStructure command', () => {
         expect(vscode.env.clipboard.writeText).toHaveBeenCalled();
     });
 
-    it('shows an error when folder selection is cancelled', async () => {
+    it('does nothing when the folder picker is closed', async () => {
         vi.spyOn(FileSystemService, 'isDirectory').mockResolvedValue(false);
         vscode.window.showOpenDialog.mockResolvedValueOnce(undefined);
+
+        await copyStructure(undefined as unknown as vscode.Uri, PLAIN_TEXT_OUTPUT_FORMAT);
+
+        expect(vscode.window.showErrorMessage).not.toHaveBeenCalled();
+        expect(vscode.env.clipboard.writeText).not.toHaveBeenCalled();
+    });
+
+    it('shows an error when the picked entry is not a folder', async () => {
+        vi.spyOn(FileSystemService, 'isDirectory').mockResolvedValue(false);
+        vscode.window.showOpenDialog.mockResolvedValueOnce([vscode.Uri.file('/workspace/file')]);
 
         await copyStructure(undefined as unknown as vscode.Uri, PLAIN_TEXT_OUTPUT_FORMAT);
 

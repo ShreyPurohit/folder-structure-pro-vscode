@@ -5,6 +5,7 @@ import { StructureService } from '../../src/services/structure';
 import { installMemoryWorkspaceFs } from '../helpers/memoryWorkspaceFs';
 import { GitignoreService } from '../../src/services/gitignore';
 import {
+    mockConfigurationGet,
     mockFsReadDirectory,
     mockFsReadFile,
     mockFsStat,
@@ -64,24 +65,6 @@ describe('StructureService', () => {
     beforeEach(() => {
         resetVscodeMocks();
         vi.restoreAllMocks();
-    });
-
-    it('preserves host path semantics for extension filename helpers', () => {
-        expect(StructureService.fileTypeFor('index.ts')).toBe('ts');
-        expect(StructureService.fileTypeFor('Dockerfile')).toBe('file');
-        expect(StructureService.baseNameFor('index.ts')).toBe('index');
-        expect(StructureService.baseNameFor('README')).toBe('README');
-    });
-
-    it('uses the extension filename semantics when reading a structure', () => {
-        const name = 'folder.name\\file';
-        const result = StructureService.readStructure(
-            `Directory structure:\n└── ${name}`,
-            'Plain Text Format',
-        );
-        expect(structureOf(result)).toEqual({
-            [StructureService.baseNameFor(name)]: StructureService.fileTypeFor(name),
-        });
     });
 
     it('creates structures from plain text and JSON with the shared core', async () => {
@@ -157,6 +140,32 @@ describe('StructureService', () => {
         expect(fs.read(created)).toBe('');
     });
 
+    it('shows hidden files once their pattern is removed, but never .git', async () => {
+        mockConfigurationGet.mockImplementation((key: string, defaultValue?: unknown) =>
+            key === 'ignorePatterns' ? [] : defaultValue,
+        );
+        installMemoryWorkspaceFs({
+            '/workspace/app/.env': '',
+            '/workspace/app/.github/ci.yml': '',
+            '/workspace/app/.git/HEAD': '',
+        });
+        await expect(
+            StructureService.getStructure(vscode.Uri.file('/workspace/app')),
+        ).resolves.toEqual({ app: { '.env': 'file', '.github': { ci: 'yml' } } });
+    });
+
+    it('applies the .gitignore of the workspace folder when copying a subfolder', async () => {
+        installMemoryWorkspaceFs({
+            '/.gitignore': '*',
+            '/workspace/.gitignore': 'dist/',
+            '/workspace/web/index.ts': '',
+            '/workspace/web/dist/bundle.js': '',
+        });
+        await expect(
+            StructureService.getStructure(vscode.Uri.file('/workspace/web')),
+        ).resolves.toEqual({ web: { index: 'ts' } });
+    });
+
     it('builds structure from remote URIs', async () => {
         const root = vscode.Uri.from({
             scheme: 'vscode-remote',
@@ -168,6 +177,7 @@ describe('StructureService', () => {
         vi.spyOn(GitignoreService, 'getTraversalOptions').mockReturnValue({
             ignorePatterns: ['node_modules'],
             respectGitignore: false,
+            includeHidden: false,
         });
         configureTree({
             '/home/user/project': [
@@ -193,6 +203,7 @@ describe('StructureService', () => {
         vi.spyOn(GitignoreService, 'getTraversalOptions').mockReturnValue({
             ignorePatterns: [],
             respectGitignore: false,
+            includeHidden: false,
         });
         configureTree({
             '/home/user/project': [
@@ -220,6 +231,7 @@ describe('StructureService', () => {
         vi.spyOn(GitignoreService, 'getTraversalOptions').mockReturnValue({
             ignorePatterns: [],
             respectGitignore: false,
+            includeHidden: false,
         });
         configureTree({
             '/home/user/project': [
@@ -242,6 +254,7 @@ describe('StructureService', () => {
         vi.spyOn(GitignoreService, 'getTraversalOptions').mockReturnValue({
             ignorePatterns: [],
             respectGitignore: false,
+            includeHidden: false,
         });
         configureTree({
             '/home/user/project': [

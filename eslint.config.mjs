@@ -18,17 +18,18 @@ export default [
 
         rules: {
             '@typescript-eslint/naming-convention': [
-                'warn',
+                'error',
                 {
                     selector: 'import',
                     format: ['camelCase', 'PascalCase'],
                 },
             ],
 
-            curly: 'warn',
-            eqeqeq: 'warn',
-            'no-throw-literal': 'warn',
-            semi: 'warn',
+            '@typescript-eslint/no-unused-vars': 'error',
+            curly: 'error',
+            eqeqeq: 'error',
+            'no-throw-literal': 'error',
+            semi: 'error',
         },
     },
 ];

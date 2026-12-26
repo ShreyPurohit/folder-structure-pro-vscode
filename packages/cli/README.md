@@ -81,10 +81,11 @@ Export it as a text file:
 folder-structure-pro export . --output folder-structure.txt
 ```
 
-Recreate a structure from an exported file:
+Recreate it in a new folder:
 
 ```bash
-folder-structure-pro create structure.txt --to ./new-project --yes
+mkdir new-project
+folder-structure-pro create folder-structure.txt --to ./new-project
 ```
 
 Or run `folder-structure-pro` without arguments and choose an operation from the interactive menu.
@@ -107,7 +108,7 @@ Run the CLI without arguments:
 folder-structure-pro
 ```
 
-Choose between copying or exporting a folder structure and creating directories and empty files. The CLI guides you through the required inputs and shows a preview before completing the operation.
+Choose between copying or exporting a folder structure and creating directories and empty files. The CLI guides you through the required inputs and shows a preview before completing the operation. When scanning, accept the default options to go straight to the preview, or answer **No** to choose the format, filters, ignore patterns and depth.
 
 Press `Esc` or `Ctrl+C` at any prompt to cancel.
 
@@ -193,28 +194,28 @@ Run `folder-structure-pro` and choose **Create directories and empty files**.
 Pass a structure file or `-` for standard input:
 
 ```bash
-folder-structure-pro create <structure-file|-> --yes [options]
+folder-structure-pro create <structure-file|-> [options]
 ```
 
 Examples:
 
 ```bash
 # Create from a text file
-folder-structure-pro create structure.txt --to ./new-project --yes
+folder-structure-pro create structure.txt --to ./new-project
 
 # Read from standard input (macOS)
-pbpaste | folder-structure-pro create - --to ./new-project --yes
+pbpaste | folder-structure-pro create - --to ./new-project
 
 # Read from standard input (Linux)
-xclip -selection clipboard -o | folder-structure-pro create - --to ./new-project --yes
+xclip -selection clipboard -o | folder-structure-pro create - --to ./new-project
 
 # Create from JSON and skip existing entries
-folder-structure-pro create structure.json --format json --to . --yes --on-conflict skip
+folder-structure-pro create structure.json --format json --to . --on-conflict skip
 ```
 
 The destination defaults to the current working directory and must already exist.
 
-Text input does not need a `Directory structure:` heading. Windows line endings are supported.
+Text input does not need a `Directory structure:` heading, and the output of `tree` works as it is, from Linux, macOS and Windows. On Windows, copy the output of `tree /F` from the terminal, or use `tree /F /A` when you pipe or save it. Because `tree` does not mark folders, an empty one is read as a file unless you add a `/`.
 
 #### Handling existing entries
 
@@ -226,7 +227,7 @@ Use `--on-conflict` to control what happens when an entry already exists:
 | `skip`           | Keep existing entries and create the remaining entries. |
 | `replace`        | Replace existing regular files with empty files.        |
 
-Direct creation requires `--yes`. Replacing files requires both `--yes` and `--on-conflict replace`.
+Files are only replaced with `--on-conflict replace`. The `--yes` option that earlier versions required is still accepted, but no longer needed.
 
 ## Clipboard and SSH
 
@@ -280,15 +281,17 @@ In interactive mode, the CLI offers these alternatives when copying fails.
 
 ## Command Options
 
+Every command has `-h` or `--help`. Use `folder-structure-pro --version`, or `-v`, to see the installed version.
+
 ### Copy and Export
 
-| Option                  | Description                                             |
-| ----------------------- | ------------------------------------------------------- |
-| `--format <text\|json>` | Output format. Defaults to `text`.                      |
-| `--depth <number>`      | Maximum directory depth. Unlimited when omitted.        |
-| `--exclude <pattern>`   | Exclude matching files or directories. Can be repeated. |
-| `--hidden`              | Include hidden files and directories.                   |
-| `--no-gitignore`        | Disable root `.gitignore` filtering.                    |
+| Option                  | Description                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `--format <text\|json>` | Output format. Defaults to `text`.                                                                  |
+| `--depth <number>`      | Maximum directory depth. Unlimited when omitted.                                                    |
+| `--exclude <pattern>`   | Exclude matching files or directories. Separate several patterns with commas, or repeat the option. |
+| `--hidden`              | Include hidden files and directories.                                                               |
+| `--no-gitignore`        | Do not apply `.gitignore` rules.                                                                    |
 
 ### Export Only
 
@@ -303,7 +306,7 @@ In interactive mode, the CLI offers these alternatives when copying fails.
 | ------------------------------------- | ----------------------------------------------------------------- |
 | `--format <text\|json>`               | Input format. Detected automatically when omitted.                |
 | `--to <directory>`                    | Destination directory. Defaults to the current working directory. |
-| `--yes`                               | Confirm direct creation without an interactive prompt.            |
+| `--yes`                               | Accepted for older scripts. No longer needed.                     |
 | `--on-conflict <fail\|skip\|replace>` | Conflict behavior. Defaults to `fail`.                            |
 
 ## Filtering Behavior
@@ -312,12 +315,12 @@ When scanning a directory, Folder Structure Pro applies these rules:
 
 - `node_modules` is always excluded.
 - Hidden files and directories are excluded by default.
-- Root `.gitignore` rules are respected by default.
-- Multiple `--exclude` patterns can be supplied.
-- Directory symlinks are not traversed.
-- A symbolic-link scan root is rejected.
+- `.gitignore` rules are respected by default: the scanned folder's own, and those above it up to the root of its Git repository. They cannot bring back anything excluded by the other rules.
+- If you scan a folder that is itself ignored, such as `dist`, only its own `.gitignore` applies.
+- Multiple `--exclude` patterns can be supplied, for example `--exclude dist,coverage`. A pattern cannot contain a comma.
+- A linked folder can be scanned, but links inside it are not followed.
 
-Use `--hidden` to include hidden entries or `--no-gitignore` to disable root `.gitignore` filtering.
+Use `--hidden` to include hidden entries or `--no-gitignore` to disable `.gitignore` filtering.
 
 ## Troubleshooting
 
@@ -341,11 +344,12 @@ Use `--hidden` to include hidden entries or `--no-gitignore` to disable root `.g
 
 ## Limitations and Safety
 
-- Only the root `.gitignore` is used. Nested ignore-file rules are not supported.
+- `.gitignore` files in folders below the scanned one are not read.
 - Clipboard copies over SSH cannot be confirmed by the terminal.
 - Export does not create missing parent directories.
 - The destination directory for `create` must already exist.
-- A plain root line without a tree connector, such as `proj/`, is skipped and its contents are created directly in the destination. A line with a connector, such as `└── proj/`, creates the `proj` directory. The preview shows exactly what will be created.
+- A first line without a tree connector, such as `proj/`, becomes the root folder. Remove it to create its contents directly in the destination. Other lines without a connector are reported, and nothing is created until they are fixed. The preview shows at most 12 lines; the summary with it counts everything that will be created.
+- In plain text, `#` or `//` after a space starts a comment. A name with a space before `#` is cut there: `notes #1.md` becomes `notes`, and `C #/` becomes a file named `C`. Use JSON for such names.
 - Creation is all or nothing. If a step fails, or you press `Ctrl+C` during creation, changes made by that run are rolled back and replaced files are restored.
 - A power cut or forced process termination, such as `kill -9`, cannot be rolled back.
 - Rollback only removes entries created by the current run and only removes empty directories. It never recursively deletes directories, so files added by someone else are kept.

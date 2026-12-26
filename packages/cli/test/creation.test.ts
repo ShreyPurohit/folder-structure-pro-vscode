@@ -28,6 +28,7 @@ function createPrompts(overrides: Partial<CliPrompts> = {}): CliPrompts {
         intro: vi.fn(),
         chooseOperation: vi.fn().mockResolvedValue('create'),
         chooseTarget: vi.fn().mockResolvedValue(''),
+        confirmDefaultOptions: vi.fn().mockResolvedValue(false),
         chooseFormat: vi.fn().mockResolvedValue('text'),
         chooseFilters: vi.fn().mockResolvedValue({
             includeHidden: false,
@@ -473,6 +474,25 @@ describe('CLI structure creation', () => {
             ),
         );
         expect(prompts.error).toHaveBeenCalledWith(expect.stringContaining('Cause: disk full'));
+    });
+
+    it('says how to fix a destination that does not exist', async () => {
+        const cwd = await createTemporaryDirectory();
+        await fs.writeFile(path.join(cwd, 'structure.txt'), '└── app/');
+        const prompts = createPrompts({
+            chooseOperation: vi.fn().mockResolvedValue('create'),
+            enterDestinationDirectory: vi.fn().mockResolvedValue('missing'),
+        });
+        const code = await runCli({
+            fileSystem: new NodeFileSystemAdapter(),
+            clipboard: { write: vi.fn() },
+            prompts,
+            cwd,
+        });
+        expect(code).toBe(1);
+        expect(prompts.error).toHaveBeenCalledWith(
+            `Folder not found: ${path.join(cwd, 'missing')}. Create it first.`,
+        );
     });
 
     describe('where the structure comes from', () => {

@@ -13,7 +13,10 @@ export async function copyStructure(uri: vscode.Uri, format: OutputFormat): Prom
                 canSelectFolders: true,
                 canSelectMany: false,
             });
-            if (!pick || !(await FileSystemService.isDirectory(pick[0]))) {
+            if (!pick) {
+                return;
+            }
+            if (!(await FileSystemService.isDirectory(pick[0]))) {
                 throw new Error(ERROR_MESSAGES.INVALID_DIRECTORY);
             }
             target = pick[0];

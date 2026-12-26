@@ -27,6 +27,7 @@ function createPrompts(overrides: Partial<CliPrompts> = {}): CliPrompts {
         intro: vi.fn(),
         chooseOperation: vi.fn().mockResolvedValue('copy'),
         chooseTarget: vi.fn().mockResolvedValue(''),
+        confirmDefaultOptions: vi.fn().mockResolvedValue(false),
         chooseFormat: vi.fn().mockResolvedValue('text'),
         chooseFilters: vi.fn().mockResolvedValue({
             includeHidden: false,
@@ -114,6 +115,32 @@ describe('CLI interaction', () => {
         expect(prompts.outro).toHaveBeenCalledWith(expect.stringContaining('Copied'));
     });
 
+    it('asks nothing more about the scan when the default options are accepted', async () => {
+        const cwd = await createTemporaryDirectory();
+        await createSampleProject(cwd);
+        const run = async (useDefaults: boolean) => {
+            const clipboard = { write: vi.fn().mockResolvedValue(undefined) };
+            const prompts = createPrompts({
+                confirmDefaultOptions: vi.fn().mockResolvedValue(useDefaults),
+            });
+            await runCli({ fileSystem: new NodeFileSystemAdapter(), clipboard, prompts, cwd });
+            return { prompts, output: clipboard.write.mock.calls[0][0] };
+        };
+        const quick = await run(true);
+        const detailed = await run(false);
+
+        for (const name of [
+            'chooseFormat',
+            'chooseFilters',
+            'enterIgnorePatterns',
+            'enterMaxDepth',
+        ] as const) {
+            expect(quick.prompts[name]).not.toHaveBeenCalled();
+            expect(detailed.prompts[name]).toHaveBeenCalledOnce();
+        }
+        expect(quick.output).toBe(detailed.output);
+    });
+
     it('keeps hidden, explicit, node_modules, and gitignore filtering independent', async () => {
         const cwd = await createTemporaryDirectory();
         await createSampleProject(cwd);
@@ -186,8 +213,31 @@ describe('CLI interaction', () => {
         );
     });
 
-    it('rejects a selected symbolic-link directory without resolving it', async () => {
-        const cwd = await createTemporaryDirectory();
+    it('scans a linked folder that was selected', async () => {
+        const directory = await createTemporaryDirectory();
+        await createSampleProject(directory);
+        const cwd = path.join(await createTemporaryDirectory(), 'linked');
+        await fs.symlink(directory, cwd, 'junction');
+        const clipboard = { write: vi.fn().mockResolvedValue(undefined) };
+
+        await expect(
+            runCli({
+                fileSystem: new NodeFileSystemAdapter(),
+                clipboard,
+                prompts: createPrompts(),
+                cwd,
+            }),
+        ).resolves.toBe(0);
+
+        const output = clipboard.write.mock.calls[0][0];
+        expect(output).toContain('linked/');
+        expect(output).toContain('visible.ts');
+        expect(output).not.toContain('ignored.log');
+    });
+
+    it('rejects a link that does not lead to a folder, before asking anything', async () => {
+        const cwd = path.join(await createTemporaryDirectory(), 'file.txt');
+        await fs.writeFile(cwd, '');
         const adapter = new NodeFileSystemAdapter();
         vi.spyOn(adapter, 'lstat').mockResolvedValueOnce({
             kind: 'symlink',
@@ -204,13 +254,16 @@ describe('CLI interaction', () => {
             }),
         ).resolves.toBe(1);
 
-        expect(prompts.error).toHaveBeenCalledWith(expect.stringContaining('NOT_DIRECTORY'));
+        expect(prompts.error).toHaveBeenCalledWith(
+            'This link does not lead to a folder that can be read. (NOT_DIRECTORY)',
+        );
         expect(prompts.chooseFormat).not.toHaveBeenCalled();
     });
 
     it.each([
         ['operation', 'chooseOperation'],
         ['target', 'chooseTarget'],
+        ['default options', 'confirmDefaultOptions'],
         ['format', 'chooseFormat'],
         ['filters', 'chooseFilters'],
         ['ignore patterns', 'enterIgnorePatterns'],

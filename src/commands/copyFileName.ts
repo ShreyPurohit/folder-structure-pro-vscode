@@ -10,16 +10,12 @@ export async function copyFileName(uri: vscode.Uri): Promise<void> {
             throw new Error(ERROR_MESSAGES.INVALID_FILE);
         }
 
-        if (target.scheme !== 'file') {
-            throw new Error('This operation is only supported for local files.');
-        }
-
         const isDirectory = await FileSystemService.isDirectory(target);
         if (isDirectory) {
             throw new Error(ERROR_MESSAGES.INVALID_FILE);
         }
 
-        const fileName = path.basename(target.fsPath);
+        const fileName = path.posix.basename(target.path);
         await vscode.env.clipboard.writeText(fileName);
         vscode.window.showInformationMessage(`File name "${fileName}" copied to clipboard!`);
     } catch (error) {

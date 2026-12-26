@@ -43,6 +43,10 @@ class MockFileSystem implements FolderStructureFileSystem {
     basename(): string {
         return 'index.ts';
     }
+
+    parent(): FolderPath | undefined {
+        return undefined;
+    }
 }
 
 class MockExclusiveFileSystem extends MockFileSystem implements ExclusiveFileCreation {

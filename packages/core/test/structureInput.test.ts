@@ -28,8 +28,6 @@ describe('parseStructureInput (plain text)', () => {
     });
 
     it('keeps the root folder when the heading is missing', () => {
-        // The plain parser alone would treat the first line as the heading and drop "proj".
-        expect(parsePlainTextToStructure(TREE.join('\n')).structure).not.toEqual(EXPECTED);
         expect(parseStructureInput(TREE.join('\n'))).toMatchObject({
             ok: true,
             structure: EXPECTED,
@@ -41,11 +39,11 @@ describe('parseStructureInput (plain text)', () => {
         expect(parseStructureInput(text)).toMatchObject({ ok: true, structure: EXPECTED });
     });
 
-    it('keeps a bare root line behaving as before: its children go straight in', () => {
+    it('creates a bare root line as the root folder', () => {
         const text = ['proj/', '├── README.md', '└── src/', '    └── a.ts'].join('\n');
         expect(parseStructureInput(text)).toMatchObject({
             ok: true,
-            structure: { README: 'md', src: { a: 'ts' } },
+            structure: EXPECTED,
         });
     });
 
@@ -81,10 +79,11 @@ describe('parseStructureInput (plain text)', () => {
         },
     );
 
-    it('passes parser options through', () => {
-        const getFileType = (name: string) => `custom-${name.length}`;
-        const result = parseStructureInput(TREE.join('\n'), { parserOptions: { getFileType } });
-        expect(result.ok && JSON.stringify(result.structure)).toContain('custom-');
+    it('names lines without a connector', () => {
+        expect(parseStructureInput('├── src/\n│   index.js\n└── a.ts')).toMatchObject({
+            ok: false,
+            invalidLines: [{ line: 2, text: '│   index.js' }],
+        });
     });
 });
 
@@ -95,6 +94,15 @@ describe('parseStructureInput (JSON)', () => {
             ok: true,
             format: 'json',
             structure: { proj: { a: 'ts' } },
+        });
+    });
+
+    it('accepts comments at the start of a line, also above the JSON', () => {
+        const text = '// my project\n# more\n\n{\n// inside\n"a": "ts"\n}';
+        expect(parseStructureInput(text)).toEqual({
+            ok: true,
+            format: 'json',
+            structure: { a: 'ts' },
         });
     });
 

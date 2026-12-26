@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     executeStructureCreation,
+    findUnsafeNames,
     FolderFileSystemError,
     planStructureCreation,
     StructureCreationExecutionError,
@@ -56,7 +57,7 @@ class MemoryFileSystem
 
     async createDirectory(path: FolderPath): Promise<void> {
         if (this.entries.has(path)) {
-            return;
+            throw new FolderFileSystemError('ALREADY_EXISTS', 'Path already exists.');
         }
         this.mutations.push(`mkdir:${path}`);
         this.entries.set(path, { metadata: { kind: 'directory', symlink: 'not-a-symlink' } });
@@ -83,6 +84,10 @@ class MemoryFileSystem
 
     basename(path: FolderPath): string {
         return path.slice(path.lastIndexOf('/') + 1);
+    }
+
+    parent(): FolderPath | undefined {
+        return undefined;
     }
 
     async createFileExclusive(path: FolderPath, content: string): Promise<void> {
@@ -408,6 +413,42 @@ describe('structure creation execution', () => {
         expect(fileSystem.entries.has(`${ROOT}/stuck.txt`)).toBe(true);
     });
 
+    it('says where the contents of a file that could not be restored are', async () => {
+        const fileSystem = new MemoryFileSystem();
+        fileSystem.seed(`${ROOT}/a.txt`, { kind: 'file', symlink: 'not-a-symlink' }, 'precious');
+        fileSystem.failCreatePath = `${ROOT}/failed.txt`;
+        fileSystem.failUndoPath = `${ROOT}/a.txt`;
+        const plan = await planStructureCreation(fileSystem, ROOT, { a: 'txt', failed: 'txt' });
+
+        const error = (await executeStructureCreation(fileSystem, plan, 'replace').catch(
+            (caught: unknown) => caught,
+        )) as StructureCreationExecutionError;
+
+        expect(error.message).toContain(
+            'Check these paths: a.txt (its original contents are in a.txt.backup1).',
+        );
+        await expect(fileSystem.readText(`${ROOT}/a.txt.backup1` as FolderPath)).resolves.toBe(
+            'precious',
+        );
+    });
+
+    it('never removes a directory that someone else created during the run', async () => {
+        const fileSystem = new MemoryFileSystem();
+        const plan = await planStructureCreation(fileSystem, ROOT, { app: {} });
+        const originalMkdir = fileSystem.createDirectory.bind(fileSystem);
+        fileSystem.createDirectory = async (path) => {
+            fileSystem.seed(path, { kind: 'directory', symlink: 'not-a-symlink' });
+            await originalMkdir(path);
+        };
+
+        const error = (await executeStructureCreation(fileSystem, plan, 'skip').catch(
+            (caught: unknown) => caught,
+        )) as StructureCreationExecutionError;
+
+        expect(error.notUndone).toEqual([]);
+        expect(fileSystem.entries.has(`${ROOT}/app`)).toBe(true);
+    });
+
     it('never removes a directory that someone filled during the run', async () => {
         const fileSystem = new MemoryFileSystem();
         fileSystem.failCreatePath = `${ROOT}/app/failed.txt`;
@@ -456,14 +497,71 @@ describe('structure creation execution', () => {
         expect([...fileSystem.entries.keys()].some((key) => key.includes('backup'))).toBe(false);
     });
 
-    it('revalidates the plan before any mutations', async () => {
+    it('stops and undoes everything when an entry changed after planning', async () => {
         const fileSystem = new MemoryFileSystem();
-        const plan = await planStructureCreation(fileSystem, ROOT, { item: null });
-        fileSystem.seed(`${ROOT}/item`, { kind: 'file', symlink: 'not-a-symlink' });
+        const plan = await planStructureCreation(fileSystem, ROOT, { first: null, item: null });
+        fileSystem.seed(`${ROOT}/item`, { kind: 'file', symlink: 'not-a-symlink' }, 'theirs');
+        const before = fileSystem.snapshot();
 
-        await expect(executeStructureCreation(fileSystem, plan, 'skip')).rejects.toThrow(
-            'changed after planning',
+        await expect(executeStructureCreation(fileSystem, plan, 'skip')).rejects.toMatchObject({
+            relativePath: 'item',
+            notUndone: [],
+            cause: { message: expect.stringContaining('changed after planning') },
+        });
+        expect(fileSystem.snapshot()).toEqual(before);
+    });
+
+    it('stops when a folder becomes a link before its files are created', async () => {
+        const fileSystem = new MemoryFileSystem();
+        const plan = await planStructureCreation(fileSystem, ROOT, {
+            a: { one: null },
+            b: { two: null },
+        });
+        const createFile = fileSystem.createFileExclusive.bind(fileSystem);
+        fileSystem.createFileExclusive = async (path, content) => {
+            await createFile(path, content);
+            fileSystem.seed(`${ROOT}/b`, { kind: 'symlink', symlink: 'resolved-as-symlink' });
+        };
+
+        await expect(executeStructureCreation(fileSystem, plan, 'skip')).rejects.toMatchObject({
+            cause: { message: expect.stringContaining('became a symbolic link') },
+        });
+        expect(fileSystem.mutations.filter((step) => step.startsWith('create:'))).toEqual([
+            `create:${ROOT}/a/one`,
+        ]);
+    });
+
+    it('checks each file twice at most: when planning and right before creating it', async () => {
+        const fileSystem = new MemoryFileSystem();
+        const lstat = vi.spyOn(fileSystem, 'lstat');
+        const files = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`f${i}`, null]));
+        const plan = await planStructureCreation(fileSystem, ROOT, { a: { b: files } });
+        await executeStructureCreation(fileSystem, plan, 'skip');
+        expect(lstat.mock.calls.length).toBeLessThan(220);
+    });
+});
+
+describe('findUnsafeNames', () => {
+    it('accepts names that every system can store', () => {
+        expect(
+            findUnsafeNames({ app: { index: ['ts', 'js'], '.env': '', LICENSE: null } }),
+        ).toEqual([]);
+    });
+
+    it('reports the same names, in the same words, as planning does', async () => {
+        const fileSystem = new MemoryFileSystem();
+        const structure = {
+            'a:b': 'ts',
+            app: { CON: { 'inside?': null }, 'end.': null, x: ['ts', 'a/b'] },
+            '..': { evil: 'ts' },
+        };
+        const error = await planStructureCreation(fileSystem, ROOT, structure).catch(
+            (caught: unknown) => caught,
         );
-        expect(fileSystem.mutations).toEqual([]);
+        expect(error).toBeInstanceOf(StructureCreationValidationError);
+        expect(findUnsafeNames(structure)).toEqual(
+            (error as StructureCreationValidationError).issues,
+        );
+        expect(findUnsafeNames(structure)).toHaveLength(5);
     });
 });

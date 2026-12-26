@@ -5,43 +5,21 @@ import {
     type FolderPath,
     type FolderStructureFileSystem,
 } from './filesystem.js';
-import {
-    fileLeafToFileNames,
-    type FolderStructure,
-    baseNameFor,
-    fileTypeFor,
-    isDirectoryNode,
-    isFileLeaf,
-    mergeFileExtension,
-} from './folderStructure.js';
+import { addDirectory, addFile, type FolderStructure } from './folderStructure.js';
+import { loadGitignore } from './gitignore.js';
 
 export interface FolderStructureTraversalOptions {
+    /** Always win over .gitignore: no rule there can bring an excluded entry back. */
     ignorePatterns: string[];
+    /** Applies the .gitignore files from the repository root down to the scanned directory. */
     respectGitignore: boolean;
+    /** Where to start reading .gitignore files when the directory is not in a repository. */
+    workspaceRoot?: FolderPath;
     includeHidden?: boolean;
     maxDepth?: number;
 }
 
 type TraversalEntryKind = 'directory' | 'file' | 'symlink' | 'unknown';
-
-function hasOwnEntry(structure: FolderStructure, name: string): boolean {
-    return Object.prototype.hasOwnProperty.call(structure, name);
-}
-
-function setEntry(structure: FolderStructure, name: string, value: FolderStructure[string]): void {
-    if (name === '__proto__') {
-        // Assignment would invoke the inherited __proto__ setter instead of creating an entry.
-        Object.defineProperty(structure, name, {
-            configurable: true,
-            enumerable: true,
-            value,
-            writable: true,
-        });
-        return;
-    }
-
-    structure[name] = value;
-}
 
 function classifyEntry(metadata: EntryMetadata): TraversalEntryKind {
     if (metadata.kind === 'symlink' || metadata.symlink === 'resolved-as-symlink') {
@@ -54,40 +32,6 @@ function classifyEntry(metadata: EntryMetadata): TraversalEntryKind {
         return metadata.kind;
     }
     return 'unknown';
-}
-
-function addFile(structure: FolderStructure, name: string): void {
-    const extension = fileTypeFor(name);
-    const baseName = baseNameFor(name);
-    const existing = hasOwnEntry(structure, baseName) ? structure[baseName] : undefined;
-    if (existing !== undefined && isDirectoryNode(existing)) {
-        setEntry(structure, name, null);
-        return;
-    }
-
-    setEntry(
-        structure,
-        baseName,
-        mergeFileExtension(
-            existing !== undefined && isFileLeaf(existing) ? existing : undefined,
-            extension,
-        ),
-    );
-}
-
-function addDirectory(structure: FolderStructure, name: string, contents: FolderStructure): void {
-    const previousValue = hasOwnEntry(structure, name) ? structure[name] : undefined;
-    if (previousValue !== undefined && isFileLeaf(previousValue)) {
-        delete structure[name];
-        for (const fileName of fileLeafToFileNames(name, previousValue)) {
-            setEntry(structure, fileName, null);
-        }
-    }
-    setEntry(structure, name, contents);
-}
-
-function gitignoreRules(content: string): string[] {
-    return content.split('\n').filter((line) => line.trim() && !line.startsWith('#'));
 }
 
 function validateOptions(options: FolderStructureTraversalOptions): void {
@@ -106,22 +50,19 @@ export async function traverseFolderStructure(
 ): Promise<FolderStructure> {
     validateOptions(options);
 
-    const rootMetadata = await fileSystem.lstat(rootPath);
-    if (classifyEntry(rootMetadata) !== 'directory') {
+    // A linked root is followed, because the user chose it. Links inside it are not.
+    const rootKind = classifyEntry(await fileSystem.lstat(rootPath));
+    if (rootKind !== 'directory' && rootKind !== 'symlink') {
         throw new FolderFileSystemError(
             'NOT_DIRECTORY',
-            'Traversal root must be a known directory and not a symbolic link.',
+            'Traversal root must be a known directory.',
         );
     }
 
-    const rules = [...options.ignorePatterns];
-    if (options.respectGitignore) {
-        const gitignorePath = fileSystem.joinChild(rootPath, '.gitignore');
-        if (await fileSystem.exists(gitignorePath)) {
-            rules.push(...gitignoreRules(await fileSystem.readText(gitignorePath)));
-        }
-    }
-    const matcher = ignore().add(rules);
+    const excluded = ignore().add(options.ignorePatterns);
+    const gitignored = options.respectGitignore
+        ? await loadGitignore(fileSystem, rootPath, options.workspaceRoot)
+        : () => false;
     const rootName = fileSystem.basename(rootPath);
 
     const visit = async (directoryPath: FolderPath, depth: number): Promise<FolderStructure> => {
@@ -144,7 +85,7 @@ export async function traverseFolderStructure(
             const childPath = fileSystem.joinChild(directoryPath, entry.name);
             const relativePath = fileSystem.relative(rootPath, childPath);
             const ignorePath = kind === 'directory' ? `${relativePath}/` : relativePath;
-            if (matcher.ignores(ignorePath)) {
+            if (excluded.ignores(ignorePath) || gitignored(ignorePath)) {
                 continue;
             }
 

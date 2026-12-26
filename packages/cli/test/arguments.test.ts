@@ -103,7 +103,19 @@ describe('CLI arguments', () => {
         );
     });
 
-    it('requires explicit create format and non-interactive confirmation', () => {
+    it('reads the version flags', () => {
+        expect(parseCliArguments(['--version'])).toEqual({ kind: 'version' });
+        expect(parseCliArguments(['-v'])).toEqual({ kind: 'version' });
+    });
+
+    it('accepts comma-separated and repeated --exclude patterns', () => {
+        expect(
+            parseCliArguments(['copy', '--exclude', 'src, packages', '--exclude', 'dist,']),
+        ).toMatchObject({ options: { ignorePatterns: ['src', 'packages', 'dist'] } });
+        expect(() => parseCliArguments(['copy', '--exclude', ','])).toThrow('non-empty pattern');
+    });
+
+    it('reads the create format and conflict policy, with or without --yes', () => {
         expect(
             parseCliArguments([
                 'create',
@@ -123,8 +135,8 @@ describe('CLI arguments', () => {
             destination: 'target',
             onConflict: 'replace',
         });
-        expect(() => parseCliArguments(['create', 'structure.txt', '--format', 'text'])).toThrow(
-            '--yes',
+        expect(parseCliArguments(['create', 'structure.txt'])).toEqual(
+            parseCliArguments(['create', 'structure.txt', '--yes']),
         );
         expect(() =>
             parseCliArguments([

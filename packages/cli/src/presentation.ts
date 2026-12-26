@@ -31,6 +31,8 @@ export interface CliPrompts {
     intro(message: string): void;
     chooseOperation(): Promise<PromptResult<CliOperation>>;
     chooseTarget(initialValue: string): Promise<PromptResult<string>>;
+    /** `false` means the format, filters, patterns and depth are asked one by one. */
+    confirmDefaultOptions(): Promise<PromptResult<boolean>>;
     chooseFormat(): Promise<PromptResult<'text' | 'json'>>;
     chooseFilters(): Promise<PromptResult<CliFilters>>;
     enterIgnorePatterns(): Promise<PromptResult<string>>;
@@ -96,6 +98,13 @@ export function createCliPrompts(): CliPrompts {
             });
             return isCancel(result) ? CANCELLED : result;
         },
+        async confirmDefaultOptions() {
+            const result = await confirm({
+                message: 'Use the defaults? (plain text; no hidden or git-ignored files)',
+                initialValue: true,
+            });
+            return isCancel(result) ? CANCELLED : result;
+        },
         async chooseFormat() {
             const result = await select({
                 message: 'Output format',
@@ -111,7 +120,7 @@ export function createCliPrompts(): CliPrompts {
                 message: 'Filtering options',
                 options: [
                     { value: 'hidden', label: 'Include hidden files and directories' },
-                    { value: 'gitignore', label: 'Do not respect root .gitignore' },
+                    { value: 'gitignore', label: 'Do not apply .gitignore rules' },
                 ],
                 initialValues: [],
                 required: false,

@@ -16,7 +16,7 @@ describe('ui helpers', () => {
         const styles = getStyles();
         expect(styles).toContain('@media (max-width:720px)');
         expect(styles).toContain('@media (max-width:480px)');
-        expect(styles).toContain('[hidden]{display:none!important}');
+        expect(styles).toContain('[hidden] { display: none !important; }');
     });
 
     it('produces a script that is valid JavaScript', () => {
@@ -29,7 +29,19 @@ describe('ui helpers', () => {
     });
 
     it('avoids CSS that older VS Code versions cannot read', () => {
-        expect(getStyles()).not.toContain('color-mix(');
+        const css = getStyles().replace(/\/\*[^]*?\*\//g, '');
+        expect(css).not.toContain('color-mix(');
+    });
+
+    it('takes its colours from the VS Code theme', () => {
+        const css = getStyles();
+        expect(css).not.toMatch(/#[0-9a-f]{3,8}\b(?=[^{}]*[;}])/i);
+        // The only fixed colour is a neutral line for themes that define no border.
+        expect([...new Set(css.match(/rgba?\([^)]*\)/g))]).toEqual(['rgba(128,128,128,.35)']);
+        // Every name that is used is a VS Code one or is defined here.
+        const defined = new Set(css.match(/--[a-z-]+(?=:)/g));
+        const own = [...css.matchAll(/var\((--(?!vscode-)[a-z-]+)/g)].map((match) => match[1]);
+        expect(own.filter((name) => !defined.has(name))).toEqual([]);
     });
 });
 
@@ -112,32 +124,23 @@ function openPage(format = 'Plain Text Format') {
     };
     byId('destinationPath').setAttribute('data-name', 'shop');
     byId('lineNumbers').parentNode = byId('editor');
-    const formatButtons = [
-        new FakeElement({ 'data-format': 'Plain Text Format' }),
-        new FakeElement({ 'data-format': 'JSON Format' }),
-    ];
-    const root = new FakeElement();
+    const formatInputs = ['Plain Text Format', 'JSON Format'].map((value) => {
+        const input = new FakeElement();
+        input.value = value;
+        return input;
+    });
     const timers: Array<() => void> = [];
     const posted: Array<Record<string, unknown>> = [];
     const windowListeners: Listener[] = [];
     const script = getScripts(format)
         .replace(/^<script>/, '')
         .replace(/<\/script>$/, '');
-    new Function(
-        'acquireVsCodeApi',
-        'document',
-        'window',
-        'setTimeout',
-        'clearTimeout',
-        'getComputedStyle',
-        script,
-    )(
+    new Function('acquireVsCodeApi', 'document', 'window', 'setTimeout', 'clearTimeout', script)(
         () => ({ postMessage: (message: Record<string, unknown>) => posted.push(message) }),
         {
             getElementById: byId,
-            querySelectorAll: () => formatButtons,
+            querySelectorAll: () => formatInputs,
             createElement: () => new FakeElement(),
-            documentElement: root,
         },
         {
             addEventListener: (type: string, listener: Listener) => {
@@ -148,7 +151,6 @@ function openPage(format = 'Plain Text Format') {
         },
         (callback: () => void) => timers.push(callback),
         () => undefined,
-        () => ({ getPropertyValue: () => '#1e1e1e' }),
     );
     const type = (text: string) => {
         byId('folderStructure').value = text;
@@ -157,8 +159,7 @@ function openPage(format = 'Plain Text Format') {
     };
     return {
         byId,
-        root,
-        formatButtons,
+        formatInputs,
         posted,
         type,
         receive: (data: Record<string, unknown>) =>
@@ -259,6 +260,28 @@ describe('webview page', () => {
         });
     });
 
+    it('submits once until the run is over, even when the text changes meanwhile', () => {
+        const page = openPage();
+        const submits = () => page.posted.filter(({ command }) => command === 'submit').length;
+        page.type('a');
+        page.receive(VALID);
+        page.byId('submitBtn').click();
+        page.byId('submitBtn').click();
+        expect(submits()).toBe(1);
+        expect(page.byId('submitLabel').textContent).toBe('Creating…');
+
+        page.type('b');
+        page.receive(VALID);
+        expect(page.byId('submitBtn').disabled).toBe(true);
+
+        page.receive({ command: 'submitFinished' });
+        page.receive(VALID);
+        expect(page.byId('submitBtn').disabled).toBe(false);
+        expect(page.byId('submitLabel').textContent).toBe('Create 5 items');
+        page.byId('submitBtn').click();
+        expect(submits()).toBe(2);
+    });
+
     it('submits with Ctrl+Enter only when valid', () => {
         const page = openPage();
         page.type('x');
@@ -307,9 +330,7 @@ describe('webview page', () => {
     it('switches the format and checks the text again', () => {
         const page = openPage();
         page.type('{"a": "ts"}');
-        page.formatButtons[1].click();
-        expect(page.formatButtons[1].getAttribute('aria-checked')).toBe('true');
-        expect(page.formatButtons[0].getAttribute('aria-checked')).toBe('false');
+        page.formatInputs[1].dispatch('change');
         expect(page.lastPosted()).toMatchObject({ command: 'validate', format: 'JSON Format' });
         expect(page.byId('folderStructure').placeholder).toBe('Paste JSON here…');
     });
@@ -355,14 +376,5 @@ describe('webview page', () => {
         page.type('a');
         page.receive(VALID);
         expect(page.byId('summaryText').innerHTML).toContain('<b class="mono">api</b>');
-    });
-
-    it('follows the VS Code theme and keeps the toggle', () => {
-        const page = openPage();
-        expect(page.root.getAttribute('data-theme')).toBeNull();
-        expect(page.byId('themeBtn').title).toBe('Switch to light theme');
-        page.byId('themeBtn').click();
-        expect(page.root.getAttribute('data-theme')).toBe('light');
-        expect(page.byId('themeBtn').title).toBe('Switch to dark theme');
     });
 });

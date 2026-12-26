@@ -1,7 +1,7 @@
 
 {
   "name": "folder-structure-pro",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "CLI to generate, copy, export, and recreate project folder structures.",
   "author": "Shrey Purohit",
@@ -50,10 +50,10 @@
     "build:bundle": "node esbuild.mjs",
     "check-types": "pnpm --filter @folder-structure-pro/core build && pnpm run check-types:built",
     "check-types:built": "tsc --noEmit -p tsconfig.json",
-    "prepare-release": "node scripts/prepare-release.mjs",
-    "validate-package": "pnpm run prepare-release && vitest run --config vitest.config.ts test/packaging.test.ts",
+    "prepare-release": "pnpm run build && node scripts/prepare-release.mjs",
     "test": "pnpm run prepare-release && pnpm run test:built",
-    "test:built": "vitest run --config vitest.config.ts"
+    "test:built": "vitest run --config vitest.config.ts",
+    "test:coverage": "pnpm run prepare-release && pnpm run test:built --coverage"
   },
   "devDependencies": {
     "@clack/prompts": "1.9.0",

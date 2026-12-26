@@ -40,7 +40,7 @@ flowchart TD
     TTY -- No --> E2(["Exit 2: use an explicit command"]):::err
     TTY -- Yes --> MENU["What would you like to do?"]:::ask
 
-    ARGS -- "--help" --> HELP(["Show the help, exit 0"]):::ok
+    ARGS -- "--help or --version" --> HELP(["Show the help or version, exit 0"]):::ok
     ARGS -- "Unknown command or wrong options" --> E2B(["Exit 2: explain, point to --help"]):::err
 
     ARGS -- "copy" --> COPYF[["Copy flow"]]:::flow
@@ -51,7 +51,7 @@ flowchart TD
     EXISTS -- "No, or --force given" --> SAVED(["Saved to the file, exit 0"]):::ok
     EXISTS -- "Yes, no --force" --> E1(["Exit 1: use --force to replace it"]):::err
 
-    MENU -- "Copy or export a folder structure" --> ASKS["Questions: folder, format, filters,<br/>ignore patterns, depth"]:::ask
+    MENU -- "Copy or export a folder structure" --> ASKS["Questions: folder, use the default options?<br/>If not: format, filters, ignore patterns, depth"]:::ask
     MENU -- "Create directories and empty files" --> CREATEF
     ASKS --> SCAN["Scan the folder, show a preview"]
     SCAN --> WHERE{"Where should the structure go?"}:::ask
@@ -121,7 +121,7 @@ Good to know:
 
 ## 3. Create flow
 
-What happens after **Create directories and empty files**, or `folder-structure-pro create <file or ->`. The same checks run in both. The direct command asks no questions: it needs `--yes`, and any problem stops with exit 1 before anything is created.
+What happens after **Create directories and empty files**, or `folder-structure-pro create <file or ->`. The same checks run in both. The direct command asks no questions: any problem, or an existing file without `--on-conflict`, stops with exit 1 before anything is created.
 
 Code: `packages/cli/src/cli.ts` (`collectStructure`, `runStructureCreation`), `packages/core/src/structureInput.ts` (reading and checking the structure), `packages/core/src/creation.ts` (safety checks and creation), `packages/cli/src/adapters/editor.ts`.
 
@@ -162,7 +162,7 @@ flowchart TD
     CONFIRM -- Yes --> MAKE["Create folders and empty files"]
     MAKE --> DONE{"Did every step work?"}
     DONE -- Yes --> OK(["Done, exit 0<br/>created, reused, replaced, skipped"]):::ok
-    DONE -- "No, or Ctrl+C" --> UNDO["Undo the run: remove what it created,<br/>restore replaced files"]
+    DONE -- "No, or Ctrl+C,<br/>or the terminal is closed" --> UNDO["Undo the run: remove what it created,<br/>restore replaced files"]
     UNDO --> E1B(["Exit 1: nothing was changed<br/>or the paths that could not be undone"]):::err
 ```
 
